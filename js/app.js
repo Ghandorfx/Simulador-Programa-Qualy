@@ -8,6 +8,8 @@
   const fmtN = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
   const fmtV = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const brl = v => v === null || v === undefined || !isFinite(v) ? '—' : fmtR.format(v);
+  // Retenção exigida: arredonda para cima, para o número mostrado nunca ficar abaixo do necessário
+  const pctMin = v => v === null || v === undefined || !isFinite(v) ? '—' : pct(Math.ceil(v * 10000 - 1e-7) / 10000);
   const pct = (v, d = 2) => v === null || v === undefined || !isFinite(v) ? '—' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%';
   const COR = { 'Qualifying': '--c-qualifying', 'Bronze': '--c-bronze', 'Prata': '--c-prata', 'Ouro': '--c-ouro', 'Diamante': '--c-diamante', 'Platinum': '--c-platinum', 'Top Team': '--c-topteam' };
   const cor = n => `var(${COR[n] || '--c-qualifying'})`;
@@ -233,7 +235,7 @@
     const falta = Math.max(0, s.producaoBrutaNecessaria - feito);
     const pj = M.projetar(r, estado.regras, ultimo(), s.producaoBrutaNecessaria, s.retencaoNecessaria);
     const efeito = ` → retenção média do ciclo ${pct((pj.c2 || pj.c1).mediaRetencao)} e do ano ${pct(pj.anual.mediaRetencao)}; ano fecha ${esc(pj.anual.classe)}`;
-    return { alvo, s, falta, texto: `${brl(s.producaoBrutaNecessaria)} brutos/mês com retenção de <b>${pct(s.retencaoNecessaria)}</b> no mês${mp ? ` · ${falta ? `faltam <b>${brl(falta)}</b> em ${M.MESES[mp - 1].toLowerCase()}` : `meta de ${M.MESES[mp - 1].toLowerCase()} já feita`}` : ''}${efeito}`, ok: mp && !falta };
+    return { alvo, s, falta, texto: `${brl(s.producaoBrutaNecessaria)} brutos/mês com retenção de <b>${pctMin(s.retencaoNecessaria)}</b> no mês${mp ? ` · ${falta ? `faltam <b>${brl(falta)}</b> em ${M.MESES[mp - 1].toLowerCase()}` : `meta de ${M.MESES[mp - 1].toLowerCase()} já feita`}` : ''}${efeito}`, ok: mp && !falta };
   }
 
   // Explica por que a categoria do ciclo ficou abaixo de uma referência
@@ -366,7 +368,7 @@
           ${box('Produção no mês', brl(feito))}
           ${box('Retenção atual', pct(r.ret[mp - 1]))}
           ${box('Qualy parcial', brl(qParc))}
-          ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, pn.falta ? `faltam ${brl(pn.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pct(pn.s.retencaoNecessaria)} de retenção`) : box('Próximo nível', esc(pn.texto))}
+          ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, pn.falta ? `faltam ${brl(pn.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pctMin(pn.s.retencaoNecessaria)} de retenção`) : box('Próximo nível', esc(pn.texto))}
         </div></div>`;
     }
 
@@ -393,17 +395,18 @@
       if (!s || s.encerrado) return `<tr${cls}><td>${selo(cat.nome)}</td><td colspan="7" class="muted">ciclo encerrado</td></tr>`;
       const minCiclo = M.retencaoMinima(r, u, 'ciclo', cat.retencao), minAno = M.retencaoMinima(r, u, 'anual', cat.retencao);
       const minRet = escopo === 'anual' ? minAno : minCiclo;
-      if (s.inalcancavel) return `<tr${cls}><td>${selo(cat.nome)}</td><td colspan="7"><span class="tag alerta">Retenção inalcançável</span> <span class="muted small">precisaria de ${pct(minRet)} ${quando}</span></td></tr>`;
+      if (s.inalcancavel) return `<tr${cls}><td>${selo(cat.nome)}</td><td colspan="7"><span class="tag alerta">Retenção inalcançável</span> <span class="muted small">precisaria de ${pctMin(minRet)} ${quando}</span></td></tr>`;
       // Meta de produção já garantida: o que importa é a retenção mínima do mês para não perder a média
       const retPlano = s.jaAtingida ? Math.max(0, minRet) : s.retencaoNecessaria;
       const prodPlano = s.jaAtingida ? (mp ? feito : 0) : s.producaoBrutaNecessaria;
       const pj = M.projetar(r, regras, u, prodPlano, retPlano);
       const falta = Math.max(0, s.producaoBrutaNecessaria - feito);
-      const notaMin = !s.jaAtingida && minRet !== null && minRet < s.retencaoNecessaria - 1e-9 ? `<small class="muted" style="display:block">mín. ${pct(Math.max(0, minRet))} para a média</small>` : '';
-      return `<tr${cls}><td>${selo(cat.nome)}</td>
+      const notaMin = !s.jaAtingida && minRet !== null && minRet < s.retencaoNecessaria - 1e-9 ? `<small class="muted" style="display:block">mín. ${pctMin(Math.max(0, minRet))} para a média</small>` : '';
+      const attrs = `${cls} data-plano-prod="${prodPlano}" data-plano-ret="${retPlano}" title="Clique para levar este plano ao simulador"`;
+      return `<tr${attrs}><td>${selo(cat.nome)}</td>
         <td class="num">${s.jaAtingida ? '<span class="tag nac">Já atingida</span>' : `<b>${brl(s.producaoBrutaNecessaria)}</b>`}</td>
         ${mp ? `<td class="num">${s.jaAtingida ? '' : (falta ? brl(falta) : '<span class="tag nac">Feita</span>')}</td>` : ''}
-        <td class="num">${s.jaAtingida ? `mín. <b>${pct(retPlano)}</b>` : `<b>${pct(s.retencaoNecessaria)}</b>`}${notaMin}</td>
+        <td class="num">${s.jaAtingida ? `mín. <b>${pctMin(retPlano)}</b>` : `<b>${pctMin(s.retencaoNecessaria)}</b>`}${notaMin}</td>
         <td class="num">${pct(pj.c2 ? pj.c2.mediaRetencao : pj.c1.mediaRetencao)}</td>
         <td class="num">${pct(pj.anual.mediaRetencao)}</td>
         <td>${selo((pj.c2 || pj.c1).classe)}</td>
@@ -426,7 +429,7 @@
       const retPadrao = c.atual.mediaRetencao;
       const retTxt = v => v === null || v === undefined ? '' : (v * 100).toFixed(2).replace('.', ',') + '%';
       h += `<div class="card" id="simCard"><h3>Simular os meses restantes</h3>
-        <p class="muted small">Informe a produção bruta e a retenção previstas para o mês inteiro. ${mp ? `${M.MESES[mp - 1]} já vem com o produzido até agora e a retenção atual do BI.` : 'A retenção começa com a média atual do ciclo.'}</p>
+        <p class="muted small">Informe a produção bruta e a retenção previstas para o mês inteiro, ou clique numa linha das tabelas de metas para trazer o plano. ${mp ? `${M.MESES[mp - 1]} já vem com o produzido até agora e a retenção atual do BI.` : 'A retenção começa com a média atual do ciclo.'}</p>
         <div class="sim-inputs">${meses.map(m => `<div class="sim-linha"><b>${M.MESES[m - 1]}</b>
           <input type="text" inputmode="decimal" data-sim-prod="${m}" placeholder="Produção bruta (R$)" aria-label="Produção bruta de ${M.MESES[m - 1]}" value="${simulado ? (simulado.prod[m - 1] !== null ? fmtV.format(simulado.prod[m - 1]) : '') : (m === mp && r.prod[m - 1] !== null ? fmtV.format(r.prod[m - 1]) : '')}">
           <input type="text" inputmode="decimal" data-sim-ret="${m}" aria-label="Retenção de ${M.MESES[m - 1]} (%)" value="${retTxt(simulado ? simulado.ret[m - 1] : (m === mp && r.ret[m - 1] !== null ? r.ret[m - 1] : retPadrao))}"></div>`).join('')}</div>
@@ -886,6 +889,16 @@
   $('#fichaVoltar').addEventListener('click', () => { const t = estado.listaAberta; if (t) { $('#fichaVoltar').hidden = true; abrirLista(t); } });
   $('#fichaCorpo').addEventListener('click', e => {
     const ver = e.target.closest('[data-ver]'); if (ver) { abrirFicha(ver.dataset.ver); return; }
+    const plano = e.target.closest('tr[data-plano-prod]');
+    if (plano && $('#simCard')) {
+      const p = +plano.dataset.planoProd, t = +plano.dataset.planoRet;
+      document.querySelectorAll('[data-sim-prod]').forEach(i => { i.value = fmtV.format(p); });
+      document.querySelectorAll('[data-sim-ret]').forEach(i => { i.value = (Math.ceil(t * 1e6 - 1e-6) / 1e4).toFixed(4).replace('.', ',') + '%'; });
+      const rr = estado.base.registros.find(x => x.id === estado.fichaId);
+      if (rr) mostrarSimulacao(rr, lerSimulacao(rr));
+      $('#simCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     const r = estado.base.registros.find(x => x.id === estado.fichaId); if (!r) return;
     if (e.target.id === 'btnSimular') mostrarSimulacao(r, lerSimulacao(r));
     if (e.target.id === 'btnSimLimpar') renderFicha(r, null);
