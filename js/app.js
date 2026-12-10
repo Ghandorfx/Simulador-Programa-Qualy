@@ -231,7 +231,9 @@
     if (s.inalcancavel) return { alvo, texto: `retenção inalcançável (precisaria de ${pct(s.retencaoNecessaria)} nos meses restantes)`, ruim: true };
     if (s.jaAtingida) return { alvo, texto: `garantida no ritmo atual, mantendo retenção de ${pct(s.retencaoNecessaria)}`, ok: true };
     const falta = Math.max(0, s.producaoBrutaNecessaria - feito);
-    return { alvo, s, falta, texto: `${brl(s.producaoBrutaNecessaria)} brutos/mês com retenção de ${pct(s.retencaoNecessaria)}${mp ? ` · ${falta ? `faltam <b>${brl(falta)}</b> em ${M.MESES[mp - 1].toLowerCase()}` : `meta de ${M.MESES[mp - 1].toLowerCase()} já feita`}` : ''}`, ok: mp && !falta };
+    const pj = M.projetar(r, estado.regras, ultimo(), s.producaoBrutaNecessaria, s.retencaoNecessaria);
+    const efeito = ` → retenção média do ciclo ${pct((pj.c2 || pj.c1).mediaRetencao)} e do ano ${pct(pj.anual.mediaRetencao)}; ano fecha ${esc(pj.anual.classe)}`;
+    return { alvo, s, falta, texto: `${brl(s.producaoBrutaNecessaria)} brutos/mês com retenção de <b>${pct(s.retencaoNecessaria)}</b> no mês${mp ? ` · ${falta ? `faltam <b>${brl(falta)}</b> em ${M.MESES[mp - 1].toLowerCase()}` : `meta de ${M.MESES[mp - 1].toLowerCase()} já feita`}` : ''}${efeito}`, ok: mp && !falta };
   }
 
   // Explica por que a categoria do ciclo ficou abaixo de uma referência
@@ -381,23 +383,42 @@
         <tr><th>Qualy</th>${r.prod.map((_, m) => { const q = M.qualyMes(r, m); return `<td class="num ${m >= u && m !== mp - 1 ? 'futuro' : ''}">${q === null ? '—' : fmtV.format(q)}</td>`; }).join('')}</tr>
       </tbody></table></div>${mp ? `<p class="nota">* ${M.MESES[mp - 1]} parcial, até o último extrato do BI.</p>` : ''}</div>`;
 
-    // Metas por categoria
-    const linhaMeta = (cat, i) => {
-      const s1 = M.simular(r, regras, u, 'ciclo', cat.nome), s2 = M.simular(r, regras, u, 'anual', cat.nome);
-      const cel = (s, comFalta) => {
-        const extra = comFalta ? 1 : 0;
-        if (!s || s.encerrado) return `<td class="num muted" colspan="${2 + extra}">encerrado</td>`;
-        if (s.inalcancavel) return `<td class="num" colspan="${2 + extra}"><span class="tag alerta">Retenção inalcançável</span></td>`;
-        if (s.jaAtingida) return `<td class="num">${pct(s.retencaoNecessaria)}</td><td class="num"><span class="tag nac">Já atingida</span></td>${extra ? '<td></td>' : ''}`;
-        const falta = Math.max(0, s.producaoBrutaNecessaria - feito);
-        return `<td class="num">${pct(s.retencaoNecessaria)}</td><td class="num"><b>${brl(s.producaoBrutaNecessaria)}</b></td>${extra ? `<td class="num">${falta ? brl(falta) : '<span class="tag nac">Feita</span>'}</td>` : ''}`;
-      };
-      return `<tr class="${i === c.atual.indice ? 'atual' : ''}"><td>${selo(cat.nome)}</td>${cel(s1, !!mp)}${cel(s2, false)}</tr>`;
+    // Metas por categoria: o que fazer nos meses restantes e como ficam as médias do ciclo e do ano
+    const nomeMes = rest === 1 ? M.MESES[u].toLowerCase() : null;
+    const quando = nomeMes ? `em ${nomeMes}` : `por mês (${rest} meses)`;
+    const linhaPlano = (cat, i, escopo) => {
+      const s = M.simular(r, regras, u, escopo, cat.nome);
+      const atual = i === c.atual.indice && escopo === 'ciclo';
+      const cls = atual ? ' class="atual"' : '';
+      if (!s || s.encerrado) return `<tr${cls}><td>${selo(cat.nome)}</td><td colspan="7" class="muted">ciclo encerrado</td></tr>`;
+      const minCiclo = M.retencaoMinima(r, u, 'ciclo', cat.retencao), minAno = M.retencaoMinima(r, u, 'anual', cat.retencao);
+      const minRet = escopo === 'anual' ? minAno : minCiclo;
+      if (s.inalcancavel) return `<tr${cls}><td>${selo(cat.nome)}</td><td colspan="7"><span class="tag alerta">Retenção inalcançável</span> <span class="muted small">precisaria de ${pct(minRet)} ${quando}</span></td></tr>`;
+      // Meta de produção já garantida: o que importa é a retenção mínima do mês para não perder a média
+      const retPlano = s.jaAtingida ? Math.max(0, minRet) : s.retencaoNecessaria;
+      const prodPlano = s.jaAtingida ? (mp ? feito : 0) : s.producaoBrutaNecessaria;
+      const pj = M.projetar(r, regras, u, prodPlano, retPlano);
+      const falta = Math.max(0, s.producaoBrutaNecessaria - feito);
+      const notaMin = !s.jaAtingida && minRet !== null && minRet < s.retencaoNecessaria - 1e-9 ? `<small class="muted" style="display:block">mín. ${pct(Math.max(0, minRet))} para a média</small>` : '';
+      return `<tr${cls}><td>${selo(cat.nome)}</td>
+        <td class="num">${s.jaAtingida ? '<span class="tag nac">Já atingida</span>' : `<b>${brl(s.producaoBrutaNecessaria)}</b>`}</td>
+        ${mp ? `<td class="num">${s.jaAtingida ? '' : (falta ? brl(falta) : '<span class="tag nac">Feita</span>')}</td>` : ''}
+        <td class="num">${s.jaAtingida ? `mín. <b>${pct(retPlano)}</b>` : `<b>${pct(s.retencaoNecessaria)}</b>`}${notaMin}</td>
+        <td class="num">${pct(pj.c2 ? pj.c2.mediaRetencao : pj.c1.mediaRetencao)}</td>
+        <td class="num">${pct(pj.anual.mediaRetencao)}</td>
+        <td>${selo((pj.c2 || pj.c1).classe)}</td>
+        <td>${selo(pj.anual.classe)}</td></tr>`;
     };
-    h += `<div class="card"><h3>Quanto falta para cada categoria</h3>
-      <p class="muted small">Média mensal necessária ${rest > 0 ? (rest === 1 ? 'no mês restante' : `nos ${rest} meses restantes`) : ''} para fechar o ciclo e o ano na categoria. A produção é a <b>bruta</b>, já considerando a retenção necessária.${cats[cats.length - 1] ? ` Top Team exige ainda conversão prestamista de ${pct(regras.conversaoMinimaTopTeam, 0)}.` : ''}</p>
-      <div class="scroll"><table class="tabela metas"><thead><tr><th>Categoria</th><th class="num">Retenção (ciclo)</th><th class="num">Bruta/mês (ciclo)</th>${mp ? `<th class="num">Falta em ${M.MESES_CURTOS[mp - 1].toLowerCase()}</th>` : ''}<th class="num">Retenção (ano)</th><th class="num">Bruta/mês (ano)</th></tr></thead>
-      <tbody>${cats.slice(1).map((cat, i) => linhaMeta(cat, i + 1)).join('')}</tbody></table></div></div>`;
+    const tabelaPlano = (escopo, titulo, texto) => `<div class="card"><h3>${titulo}</h3><p class="muted small">${texto}</p>
+      <div class="scroll"><table class="tabela metas"><thead><tr><th>Meta</th><th class="num">Bruta ${quando}</th>${mp ? `<th class="num">Falta em ${M.MESES_CURTOS[mp - 1].toLowerCase()}</th>` : ''}<th class="num">Retenção ${quando}</th><th class="num">Ret. média ciclo</th><th class="num">Ret. média ano</th><th>Ciclo fecha</th><th>Ano fecha</th></tr></thead>
+      <tbody>${cats.slice(1).map((cat, i) => linhaPlano(cat, i + 1, escopo)).join('')}</tbody></table></div></div>`;
+    if (rest > 0) {
+      h += tabelaPlano('ciclo', `Para fechar o ${ciclo === 2 ? '2º ciclo' : '1º ciclo'} em cada categoria`,
+        `O que o parceiro precisa fazer ${quando}: produção <b>bruta</b> e retenção do mês. As colunas seguintes mostram como ficam as médias de retenção do ciclo e do ano e em que categoria cada um fecha, se ele cumprir o plano. Top Team exige também conversão prestamista de ${pct(regras.conversaoMinimaTopTeam, 0)}.`);
+      if (ciclo === 2) h += tabelaPlano('anual', 'Para fechar o ano em cada categoria', `Mesmo cálculo olhando a média anual (janeiro a dezembro). Útil para a regra do veículo, que pede a categoria também no ano.`);
+    } else {
+      h += `<div class="card"><h3>Metas</h3><p class="muted small">Ciclo encerrado: não há meses restantes para simular.</p></div>`;
+    }
 
     // Simulador "e se"
     if (rest > 0) {
@@ -507,7 +528,7 @@
       ${it('Ciclo fecharia em', selo(per.classe) + (per.indice !== atual.atual.indice ? (per.indice > atual.atual.indice ? ' <span class="seta sobe">▲</span>' : ' <span class="seta cai">▼</span>') : ''))}
       ${it('Qualy média do ciclo', brl(per.mediaQualy))}
       ${it('Retenção média do ciclo', pct(per.mediaRetencao))}
-      ${fimC === 12 ? it('Ano fecharia em', selo(cs.anual.classe)) : ''}
+      ${fimC === 12 ? it('Ano fecharia em', selo(cs.anual.classe)) + it('Retenção média do ano', pct(cs.anual.mediaRetencao)) + it('Qualy média do ano', brl(cs.anual.mediaQualy)) : ''}
       ${cs.viagem.destino ? it('Viagem', esc(cs.viagem.destino) + ` (${cs.viagem.total} pts)`) : ''}
       ${cs.carro ? it('Veículo', cs.carro.elegivel ? esc(cs.carro.elegivel) : 'Não elegível') : ''}
       ${cs.regularidade ? it('Regularidade', pct(cs.regularidade.fator, 0)) : ''}

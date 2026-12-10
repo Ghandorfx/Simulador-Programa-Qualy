@@ -115,7 +115,7 @@ button.kpi:hover { background: rgba(255,255,255,.14) }
 .sim-res b { font-size: 17px }
 .sim-res .selo { font-size: 17px }
 @media (max-width: 520px) { .sim-linha { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) } .sim-linha b { grid-column: 1 / -1 } }
-.metas td, .metas th { padding: 8px 10px }
+.metas td, .metas th { padding: 8px 7px; font-size: 13px } .metas th { white-space: normal; vertical-align: bottom }
 .metas tr.atingida td { color: var(--muted) }
 .metas tr.atual td:first-child { box-shadow: inset 3px 0 0 var(--green-2) }
 .reg-meses { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-top: 12px }

@@ -30,7 +30,7 @@
   function rank(valor, limites) {
     if (valor === null || valor === undefined || !isFinite(valor)) return 0;
     let r = 0;
-    for (let i = 0; i < limites.length; i++) if (valor >= limites[i]) r = i;
+    for (let i = 0; i < limites.length; i++) if (valor >= limites[i] - 1e-9) r = i; // tolerância de arredondamento binário
     return r;
   }
 
@@ -105,6 +105,24 @@
     return Object.assign(base, { inalcancavel: false, retencaoNecessaria: retNec, producaoBrutaNecessaria: prodNec, qualyMensalNecessaria: qualyNec, jaAtingida: prodNec === 0 });
   }
 
+  // Preenche os meses restantes do ciclo atual com produção e retenção informadas e recalcula tudo no fechamento
+  function projetar(r, regras, ultimo, prodMes, retMes) {
+    const fim = ultimo <= 6 ? 6 : 12;
+    const sim = { ...r, prod: r.prod.slice(), ret: r.ret.slice() };
+    for (let m = ultimo + 1; m <= fim; m++) { sim.prod[m - 1] = prodMes; sim.ret[m - 1] = retMes; }
+    return calcular(sim, regras, fim);
+  }
+
+  // Retenção mínima no(s) mês(es) restante(s) para a média de um período chegar a um alvo (sem piso)
+  function retencaoMinima(r, ultimo, escopo, alvoRet) {
+    const ciclo = ultimo <= 6 ? 1 : 2;
+    const [ini, fim] = escopo === 'anual' ? [1, 12] : (ciclo === 1 ? [1, 6] : [7, 12]);
+    const rem = fim - ultimo;
+    if (rem <= 0) return null;
+    const per = periodo(r, ini, fim, ultimo);
+    return ((fim - ini + 1) * alvoRet - per.somaRetencao) / rem;
+  }
+
   function calcular(r, regras, ultimo) {
     const cats = regras.categorias;
     const cicloAtual = ultimo <= 6 ? 1 : 2;
@@ -170,6 +188,6 @@
     return { ultimo, cicloAtual, c1, c2, anual, atual, indiceVigente: iVig, indiceCiclo1: i1, regularidade, viagem, carro };
   }
 
-  global.Motor = { MESES, MESES_CURTOS, REGRAS_PADRAO, calcular, simular, ultimoMesBase, idxCategoria, qualyMes };
+  global.Motor = { MESES, MESES_CURTOS, REGRAS_PADRAO, calcular, simular, projetar, retencaoMinima, ultimoMesBase, idxCategoria, qualyMes };
   if (typeof module !== 'undefined') module.exports = global.Motor;
 })(typeof window !== 'undefined' ? window : globalThis);
