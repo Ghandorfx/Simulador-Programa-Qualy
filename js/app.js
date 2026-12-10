@@ -198,7 +198,7 @@
       (comDet ? stat('shield-check', pct(retido / cred), 'retenção da carteira') : '');
     $('#kpis').innerHTML =
       kpi('trending-up', fmtN.format(sobe), 'sobem de categoria', 'sobe') + kpi('trending-down', fmtN.format(cai), 'caem de categoria', 'cai') +
-      (ciclo === 2 ? kpi('plane', `${int} · ${nac}`, 'viagem internacional · nacional', 'viagem') + kpi('car', fmtN.format(carro), 'elegíveis ao veículo', 'carro') : '');
+      (ciclo === 2 ? kpi('plane', fmtN.format(int), 'viagem internacional', 'int') + kpi('map-pin', fmtN.format(nac), 'viagem nacional', 'nac') + kpi('car', fmtN.format(carro), 'elegíveis ao veículo', 'carro') : '');
 
     filtrar();
     const lista = estado.filtrados;
