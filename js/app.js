@@ -1139,7 +1139,28 @@
     renderRetencao();
   });
   $('#retExportar').addEventListener('click', exportarRetencao);
-  $('#retImprimir').addEventListener('click', () => { document.body.classList.add('imprimindo-ret'); try { window.print(); } catch (e) { /* sem impressão */ } setTimeout(() => document.body.classList.remove('imprimindo-ret'), 500); });
+  // Impressão: página inteira ou só a lista filtrada (sempre com todas as linhas, não só as visíveis)
+  function imprimirRetencao(soLista) {
+    const limiteAntes = estado.retLimite;
+    estado.retLimite = Infinity;
+    renderRetencao();
+    if (soLista) {
+      const D = dadosRetencao();
+      const fp = $('#rParceiro').value, p = D.parceiros.find(x => x.r.id === fp);
+      const lista = estado.retFiltradas || [];
+      const cred = lista.filter(c => c.tipo !== 'prevencao').reduce((t, c) => t + c.x.credito, 0);
+      const filtros = [$('#rTipo').selectedOptions[0].textContent, $('#rParcelas').value && $('#rParcelas').selectedOptions[0].textContent, $('#rProduto').value && $('#rProduto').value, $('#rStatus').value && $('#rStatus').selectedOptions[0].textContent, $('#rBusca').value.trim() && `busca "${$('#rBusca').value.trim()}"`].filter(Boolean).join(' · ');
+      const dataExt = p ? new Date(p.r.retDet.em) : null;
+      $('#retImpCab').innerHTML = `<h2>${p ? esc(p.r.nome) : 'Cotas da carteira'}</h2>
+        <p>${p ? `Código ${esc(p.r.id)} · retenção atual <b>${pct(p.retido / p.credito)}</b> · ` : ''}${esc(filtros)}</p>
+        <p>${fmtN.format(lista.length)} cotas · ${brl(cred)} pesando${dataExt ? ` · extrato de ${dataExt.toLocaleDateString('pt-BR')}` : ''}</p>`;
+    }
+    document.body.classList.add(soLista ? 'imprimindo-lista' : 'imprimindo-ret');
+    try { window.print(); } catch (e) { /* sem impressão */ }
+    setTimeout(() => { document.body.classList.remove('imprimindo-ret', 'imprimindo-lista'); estado.retLimite = limiteAntes; renderRetencao(); }, 500);
+  }
+  $('#retImprimir').addEventListener('click', () => imprimirRetencao(false));
+  $('#rImprimirLista').addEventListener('click', () => imprimirRetencao(true));
   $('#kpis').addEventListener('click', e => { const b = e.target.closest('[data-lista]'); if (b) abrirLista(b.dataset.lista); });
   $('#fichaVoltar').addEventListener('click', () => {
     if (estado.modoRecuperacao && estado.fichaId) { const id = estado.fichaId; abrirFicha(id); return; }

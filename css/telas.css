@@ -225,3 +225,16 @@ a.stat-link span { color: #6ff0b5 }
   body.imprimindo-ret .resumo { background: #fff !important; color: #000; border: 1px solid #ccc }
   body.imprimindo-ret .stat, body.imprimindo-ret .ret-kpis .stat small, body.imprimindo-ret .tl-txt, body.imprimindo-ret .legenda-ret, body.imprimindo-ret .sobretitulo { color: #000 !important; background: #f3f3f3 }
 }
+
+.so-impressao { display: none }
+@media print {
+  body.imprimindo-lista .topo, body.imprimindo-lista .ret-resumo, body.imprimindo-lista #retParceiros, body.imprimindo-lista .filtros,
+  body.imprimindo-lista .mais, body.imprimindo-lista .no-print, body.imprimindo-lista #rContagem, body.imprimindo-lista .card:has(#retParceiros) { display: none !important }
+  body.imprimindo-lista main { display: block !important; padding: 0 }
+  body.imprimindo-lista [data-tela]:not(#tela-retencao) { display: none !important }
+  body.imprimindo-lista .so-impressao { display: block; margin: 0 0 10px; color: #000 }
+  body.imprimindo-lista .so-impressao h2 { font-size: 20px; margin: 0 0 4px }
+  body.imprimindo-lista .so-impressao p { margin: 2px 0; font-size: 12px }
+  body.imprimindo-lista .tabela-card { border: 0 }
+  body.imprimindo-lista .ret-cotas td, body.imprimindo-lista .ret-cotas th { font-size: 11px; padding: 5px 6px }
+}
