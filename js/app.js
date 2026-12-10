@@ -192,9 +192,11 @@
     const kpi = (icone, v, t, tipo) => tipo
       ? `<button type="button" class="kpi" data-lista="${tipo}"><i class="ti ti-${icone}" aria-hidden="true"></i><b>${v}</b><span>${t}</span><em>Ver parceiros</em></button>`
       : `<div class="kpi"><i class="ti ti-${icone}" aria-hidden="true"></i><b>${v}</b><span>${t}</span></div>`;
+    const stat = (icone, v, t) => `<div class="stat"><i class="ti ti-${icone}" aria-hidden="true"></i><div><b>${v}</b><span>${t}</span></div></div>`;
+    $('#resumoStats').innerHTML = stat('users', fmtN.format(regs.length), 'parceiros') +
+      (mpP ? stat('cash', brl(prodMes), `produção de ${M.MESES[mpP - 1].toLowerCase()} até agora`) : '') +
+      (comDet ? stat('shield-check', pct(retido / cred), 'retenção da carteira') : '');
     $('#kpis').innerHTML =
-      (mpP ? kpi('cash', brl(prodMes), `produção de ${M.MESES[mpP - 1].toLowerCase()} até agora`) : kpi('users', fmtN.format(regs.length), 'parceiros na base')) +
-      (comDet ? kpi('shield-check', pct(retido / cred), 'retenção da carteira') : '') +
       kpi('trending-up', fmtN.format(sobe), 'sobem de categoria', 'sobe') + kpi('trending-down', fmtN.format(cai), 'caem de categoria', 'cai') +
       (ciclo === 2 ? kpi('plane', `${int} · ${nac}`, 'viagem internacional · nacional', 'viagem') + kpi('car', fmtN.format(carro), 'elegíveis ao veículo', 'carro') : '');
 
