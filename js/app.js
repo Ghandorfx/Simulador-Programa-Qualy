@@ -668,6 +668,8 @@
     if (pend.producao && pend.producao.meses.length > 1) fatos.push(['Meses na produção', pend.producao.meses.map(m => M.MESES_CURTOS[m - 1]).join(', ')]);
     $('#previaFatos').innerHTML = fatos.map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('');
     const avisos = [];
+    const comHistorico = estado.base.registros.filter(r => r.prod.some((v, i) => v !== null && i < 11)).length;
+    if (!comHistorico) avisos.push('A base está sem histórico (janeiro a novembro). Sem ele, todos aparecem como Qualifying. Importe antes a base completa (planilha do simulador ou modelo) e depois os extratos.');
     if (!pend.producao) avisos.push('Só a retenção foi enviada: a produção do mês fica como está.');
     if (!pend.retencao) avisos.push('Só a produção foi enviada: a retenção do mês fica como está.');
     if (pend.producao && pend.producao.semData) avisos.push(`${pend.producao.semData} linha(s) de produção sem data de contabilização foram ignoradas.`);
@@ -713,6 +715,7 @@
 
   function mostrarPrevia(res) {
     $('#impModo').hidden = false; $('#impUltimoLinha').hidden = false; $('#impMesLinha').hidden = true;
+    document.querySelector(`input[name=modo][value=${estado.base.mesParcial ? 'atualizar' : 'substituir'}]`).checked = true;
     $('#impGn').onchange = null;
     const ultDados = M.ultimoMesBase(res.registros);
     const sugerido = res.ultimoMes || ultDados;
@@ -744,8 +747,18 @@
     let regs;
     if (modo === 'substituir') regs = novos;
     else {
+      // Mescla mês a mês: o que vem vazio no arquivo não apaga o que já existe (ex.: mês em andamento do BI)
       const mapa = new Map(estado.base.registros.map(r => [r.id, r]));
-      novos.forEach(r => mapa.set(r.id, r));
+      novos.forEach(r => {
+        const atual = mapa.get(r.id);
+        if (!atual) { mapa.set(r.id, r); return; }
+        const m = Object.assign({}, atual, r);
+        m.prod = r.prod.map((v, i) => v === null ? atual.prod[i] : v);
+        m.ret = r.ret.map((v, i) => v === null ? atual.ret[i] : v);
+        for (const k of ['conv1', 'conv2', 'convA']) if (r[k] === null) m[k] = atual[k];
+        for (const k of ['nome', 'pvCod', 'pvNome', 'bandeira', 'gn', 'rc', 'area', 'canal', 'vigente']) if (!r[k]) m[k] = atual[k];
+        mapa.set(r.id, m);
+      });
       regs = Array.from(mapa.values());
     }
     const agora = new Date();
