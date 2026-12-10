@@ -162,24 +162,41 @@
     $('#resumoTitulo').textContent = `${nomeCiclo(ciclo)}: classificação no ritmo atual`;
     $('#resumoSub').textContent = `Apurado até ${M.MESES[u - 1].toLowerCase()} · ${rest > 0 ? (rest === 1 ? 'falta 1 mês' : `faltam ${rest} meses`) : 'ciclo encerrado'}`;
 
-    // Distribuição (usa os filtros exceto classificação)
+    // Escada de categorias: quantos parceiros em cada degrau e a variação em relação à vigente
     const cats = estado.regras.categorias;
-    const cont = cats.map(() => 0);
-    let sobe = 0, cai = 0, nac = 0, int = 0, carro = 0;
+    const cont = cats.map(() => 0), vig = cats.map(() => 0), nomes = cats.map(() => []);
+    let sobe = 0, cai = 0, nac = 0, int = 0, carro = 0, prodMes = 0, cred = 0, retido = 0, comDet = 0;
+    const mpP = parcial();
     for (const r of regs) {
       const c = estado.calc.get(r.id);
-      cont[c.atual.indice]++;
+      cont[c.atual.indice]++; nomes[c.atual.indice].push(r.nome);
+      vig[Math.max(0, c.indiceVigente)]++;
       const m = movimento(c);
       if (m === 'sobe') sobe++; if (m === 'cai') cai++;
       if (c.viagem.destino === 'Internacional') int++; else if (c.viagem.destino === 'Nacional') nac++;
       if (c.carro && c.carro.elegivel) carro++;
+      if (mpP) prodMes += r.prod[mpP - 1] || 0;
+      if (r.retDet && r.retDet.credito) { cred += r.retDet.credito; retido += r.retDet.retido; comDet++; }
     }
     const sel = $('#fClasse').value;
-    $('#distrib').innerHTML = cats.map((c, i) => cont[i] ? `<button type="button" data-classe="${esc(c.nome)}" class="${sel === c.nome ? 'ativo' : ''}" style="--cor:${cor(c.nome)};flex:${cont[i]}" title="${esc(c.nome)}: ${cont[i]}">${cont[i] / regs.length > 0.06 ? cont[i] : ''}</button>` : '').join('');
-    $('#distribLegenda').innerHTML = cats.map((c, i) => `<span>${selo(c.nome)} <b>${cont[i]}</b></span>`).join('');
-    const kpi = (v, t, tipo) => tipo ? `<button type="button" class="kpi" data-lista="${tipo}"><b>${fmtN.format(v)}</b><span>${t}</span><em>Ver parceiros</em></button>` : `<div class="kpi"><b>${fmtN.format(v)}</b><span>${t}</span></div>`;
-    $('#kpis').innerHTML = kpi(regs.length, 'comissionados na base') + kpi(sobe, 'sobem de categoria em relação à vigente', 'sobe') + kpi(cai, 'caem de categoria', 'cai') +
-      (ciclo === 2 ? kpi(int, 'com viagem internacional projetada', 'int') + kpi(nac, 'com viagem nacional projetada', 'nac') + kpi(carro, 'elegíveis ao veículo (sem checar exclusividade)', 'carro') : '');
+    $('#escada').innerHTML = cats.map((c, i) => {
+      const d = cont[i] - vig[i];
+      const bom = i === 0 ? d < 0 : d > 0;
+      const chip = d === 0 ? '<em class="chip eq">=</em>' : `<em class="chip ${bom ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</em>`;
+      const altura = 30 + (70 * i) / (cats.length - 1);
+      const dica = nomes[i].length ? `${c.nome}: ${nomes[i].slice(0, 12).join(', ')}${nomes[i].length > 12 ? '…' : ''}` : `${c.nome}: nenhum parceiro`;
+      return `<button type="button" class="degrau${sel === c.nome ? ' ativo' : ''}" data-classe="${esc(c.nome)}" style="--cor:${cor(c.nome)};height:${altura}%" title="${esc(dica)}">
+        <b>${cont[i]}</b><span class="nm-l">${esc(c.nome)}</span><span class="nm-c">${esc(({ 'Qualifying': 'Qualif.', 'Diamante': 'Diam.', 'Platinum': 'Plat.', 'Top Team': 'Top T.' })[c.nome] || c.nome)}</span>${chip}</button>`;
+    }).join('');
+    $('#escadaNota').textContent = 'Número de parceiros por categoria no ritmo atual. A etiqueta compara com a categoria vigente: verde é melhora, vermelho é piora. Clique num degrau para filtrar a tabela.';
+    const kpi = (icone, v, t, tipo) => tipo
+      ? `<button type="button" class="kpi" data-lista="${tipo}"><i class="ti ti-${icone}" aria-hidden="true"></i><b>${v}</b><span>${t}</span><em>Ver parceiros</em></button>`
+      : `<div class="kpi"><i class="ti ti-${icone}" aria-hidden="true"></i><b>${v}</b><span>${t}</span></div>`;
+    $('#kpis').innerHTML =
+      (mpP ? kpi('cash', brl(prodMes), `produção de ${M.MESES[mpP - 1].toLowerCase()} até agora`) : kpi('users', fmtN.format(regs.length), 'parceiros na base')) +
+      (comDet ? kpi('shield-check', pct(retido / cred), 'retenção da carteira') : '') +
+      kpi('trending-up', fmtN.format(sobe), 'sobem de categoria', 'sobe') + kpi('trending-down', fmtN.format(cai), 'caem de categoria', 'cai') +
+      (ciclo === 2 ? kpi('plane', `${int} · ${nac}`, 'viagem internacional · nacional', 'viagem') + kpi('car', fmtN.format(carro), 'elegíveis ao veículo', 'carro') : '');
 
     filtrar();
     const lista = estado.filtrados;
@@ -284,14 +301,15 @@
           ...motivoQueda(r, c, c.indiceVigente).map(t => li('nao', t)),
           liMeta('Para manter', metaPara(r, r.vigente)),
           acima(c.indiceVigente) ? liMeta('Para subir a', metaPara(r, acima(c.indiceVigente))) : ''];
-      } else if ((tipo === 'int' && v.destino === 'Internacional') || (tipo === 'nac' && v.destino === 'Nacional')) {
+      } else if ((tipo === 'int' && v.destino === 'Internacional') || (tipo === 'nac' && v.destino === 'Nacional') || (tipo === 'viagem' && (v.destino === 'Internacional' || v.destino === 'Nacional'))) {
         ordem = v.total;
-        const alvoManter = tipo === 'int' ? v.paraInternacional : v.paraNacional;
-        linhas = [li('ok', `${v.pontos1} ponto(s) no 1º ciclo (${esc(v.classe1)}) + ${v.pontos2} no 2º ciclo (${esc(v.classe2)}) = <b>${v.total} pontos</b>`),
+        const ehInt = v.destino === 'Internacional';
+        const alvoManter = ehInt ? v.paraInternacional : v.paraNacional;
+        linhas = [li('ok', `<b>Viagem ${ehInt ? 'internacional' : 'nacional'}</b> · ${v.pontos1} ponto(s) no 1º ciclo (${esc(v.classe1)}) + ${v.pontos2} no 2º ciclo (${esc(v.classe2)}) = <b>${v.total} pontos</b>`),
           li(v.criterioVenda ? 'ok' : 'nao', `Venda nos dois semestres ou em 4 meses do ano (${v.mesesVendaAno} meses com venda)`),
           li('', 'Ativo no programa há 12 meses consecutivos (verificar)'),
-          liMeta(`Para não perder a viagem ${tipo === 'int' ? 'internacional' : 'nacional'}, fechar o 2º ciclo no mínimo em`, metaPara(r, alvoManter)),
-          tipo === 'nac' ? liMeta('Para ir à internacional, fechar o 2º ciclo em', metaPara(r, v.paraInternacional)) : '',
+          liMeta(`Para não perder a viagem ${ehInt ? 'internacional' : 'nacional'}, fechar o 2º ciclo no mínimo em`, metaPara(r, alvoManter)),
+          !ehInt ? liMeta('Para ir à internacional, fechar o 2º ciclo em', metaPara(r, v.paraInternacional)) : '',
           v.diaExtra ? li('ok', 'Top Team nos dois ciclos: 1 dia a mais') : ''];
       } else if (tipo === 'carro' && k && c.indiceCiclo1 >= M.idxCategoria(regras, 'Diamante')) {
         // Candidatos: 1º ciclo Diamante ou acima
@@ -312,8 +330,8 @@
       if (linhas) itens.push({ r, c, linhas: linhas.filter(Boolean), ordem });
     }
     itens.sort((a, b) => b.ordem - a.ordem || (b.c.atual.mediaQualy || 0) - (a.c.atual.mediaQualy || 0));
-    const titulos = { sobe: 'Sobem de categoria', cai: 'Caem de categoria', int: 'Viagem internacional projetada', nac: 'Viagem nacional projetada', carro: 'Veículo personalizado' };
-    const subt = { sobe: 'Em relação à categoria vigente, no ritmo atual do ciclo.', cai: 'Em relação à categoria vigente: o motivo, quanto falta para manter e para subir.', int: 'Soma dos pontos dos dois ciclos de 7 ou mais.', nac: 'Soma dos pontos dos dois ciclos de 6.', carro: 'Parceiros com 1º ciclo Diamante ou acima, elegíveis primeiro.' };
+    const titulos = { viagem: 'Viagem de congraçamento projetada', sobe: 'Sobem de categoria', cai: 'Caem de categoria', int: 'Viagem internacional projetada', nac: 'Viagem nacional projetada', carro: 'Veículo personalizado' };
+    const subt = { viagem: 'Internacional com 7 pontos ou mais nos dois ciclos; nacional com 6.', sobe: 'Em relação à categoria vigente, no ritmo atual do ciclo.', cai: 'Em relação à categoria vigente: o motivo, quanto falta para manter e para subir.', int: 'Soma dos pontos dos dois ciclos de 7 ou mais.', nac: 'Soma dos pontos dos dois ciclos de 6.', carro: 'Parceiros com 1º ciclo Diamante ou acima, elegíveis primeiro.' };
     estado.fichaId = null; estado.listaAberta = tipo; estado.modoRecuperacao = false;
     $('#fichaRecuperacao').hidden = true; $('#fichaImprimir').hidden = true; $('#fichaVoltar').hidden = true;
     $('#fichaCodigo').textContent = `${itens.length} parceiro(s)`;
@@ -956,7 +974,7 @@
   /* ---------- Eventos ---------- */
   ['#fBusca', '#fGn', '#fBandeira', '#fCanal', '#fClasse', '#fMov'].forEach(s => $(s).addEventListener(s === '#fBusca' ? 'input' : 'change', () => { estado.limite = 100; renderPainel(); }));
   $('#btnLimpar').addEventListener('click', () => { ['#fBusca', '#fGn', '#fBandeira', '#fCanal', '#fClasse', '#fMov'].forEach(s => { $(s).value = ''; }); estado.limite = 100; renderPainel(); });
-  $('#distrib').addEventListener('click', e => { const b = e.target.closest('button[data-classe]'); if (!b) return; $('#fClasse').value = $('#fClasse').value === b.dataset.classe ? '' : b.dataset.classe; renderPainel(); });
+  $('#escada').addEventListener('click', e => { const b = e.target.closest('button[data-classe]'); if (!b) return; $('#fClasse').value = $('#fClasse').value === b.dataset.classe ? '' : b.dataset.classe; renderPainel(); });
   $('#cabecalho').addEventListener('click', e => { const th = e.target.closest('th[data-ord]'); if (!th) return; const c = th.dataset.ord; estado.ordem = { campo: c, dir: estado.ordem.campo === c ? -estado.ordem.dir : (['nome', 'bandeira', 'id'].includes(c) ? 1 : -1) }; renderPainel(); });
   $('#corpo').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrirFicha(tr.dataset.id); });
   $('#corpo').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('tr[data-id]'); if (tr) abrirFicha(tr.dataset.id); } });
