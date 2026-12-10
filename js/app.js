@@ -21,6 +21,8 @@
     regras: clone(M.REGRAS_PADRAO),
     historico: [],
     prefs: { gn: '' },
+    recuperadas: new Set(),
+    retLimite: 200,
     calc: new Map(),
     filtrados: [],
     limite: 100,
@@ -37,7 +39,8 @@
 
   /* ---------- Carga e persistência ---------- */
   async function carregar() {
-    const [base, regras, hist, prefs] = await Promise.all([A.ler('base'), A.ler('regras'), A.ler('historico'), A.ler('prefs')]);
+    const [base, regras, hist, prefs, recs] = await Promise.all([A.ler('base'), A.ler('regras'), A.ler('historico'), A.ler('prefs'), A.ler('recuperadas')]);
+    if (Array.isArray(recs)) estado.recuperadas = new Set(recs);
     if (prefs && typeof prefs === 'object') estado.prefs = Object.assign({ gn: '' }, prefs);
     if (base && Array.isArray(base.registros)) estado.base = base;
     if (regras && Array.isArray(regras.categorias)) estado.regras = Object.assign(clone(M.REGRAS_PADRAO), regras);
@@ -61,11 +64,12 @@
   /* ---------- Rotas ---------- */
   function rota() {
     const r = (location.hash || '#painel').slice(1);
-    const tela = ['painel', 'importar', 'regras'].includes(r) ? r : 'painel';
+    const tela = ['painel', 'retencao', 'importar', 'regras'].includes(r) ? r : 'painel';
     document.querySelectorAll('[data-tela]').forEach(s => { s.hidden = s.dataset.tela !== tela; });
     document.querySelectorAll('[data-rota]').forEach(a => a.removeAttribute('aria-current'));
     document.querySelectorAll('[data-rota]').forEach(a => { if (a.dataset.rota === tela) a.setAttribute('aria-current', 'page'); });
     if (tela === 'importar') renderHistorico();
+    if (tela === 'retencao') renderRetencao();
     if (tela === 'regras') renderRegras();
   }
   window.addEventListener('hashchange', rota);
@@ -213,7 +217,7 @@
     const stat = (icone, v, t) => `<div class="stat"><i class="ti ti-${icone}" aria-hidden="true"></i><div><b>${v}</b><span>${t}</span></div></div>`;
     $('#resumoStats').innerHTML = stat('users', fmtN.format(regs.length), 'parceiros') +
       (mpP ? stat('cash', brl(prodMes), `produção de ${M.MESES[mpP - 1].toLowerCase()} até agora`) : '') +
-      (comDet ? stat('shield-check', pct(retido / cred), 'retenção da carteira') : '');
+      (comDet ? `<a class="stat stat-link" href="#retencao" title="Abrir a página de retenção da carteira"><i class="ti ti-shield-check" aria-hidden="true"></i><div><b>${pct(retido / cred)}</b><span>retenção da carteira · ver cotas</span></div></a>` : '');
     $('#kpis').innerHTML =
       kpi('trending-up', fmtN.format(sobe), 'sobem de categoria', 'sobe') + kpi('trending-down', fmtN.format(cai), 'caem de categoria', 'cai') +
       (ciclo === 2 ? kpi('plane', fmtN.format(int), 'viagem internacional', 'int') + kpi('map-pin', fmtN.format(nac), 'viagem nacional', 'nac') + kpi('car', fmtN.format(carro), 'elegíveis ao veículo', 'carro') : '');
@@ -363,6 +367,124 @@
     $('#fichaFechar').focus();
   }
 
+  /* ---------- Página de retenção da carteira ---------- */
+  const chaveCota = (r, x) => r.id + '|' + (x.idCota || `${x.grupo}/${x.cota}/${x.versao}`);
+  const tipoCota = x => !x.pesa ? 'prevencao' : /^CANCELAD/i.test(x.situacao) ? 'cancelada' : 'atraso';
+  const ROTULO_TIPO = { atraso: 'Em atraso', cancelada: 'Cancelada', prevencao: 'Prevenção' };
+
+  function dadosRetencao() {
+    const parceiros = [], cotas = [];
+    let C = 0, R = 0;
+    for (const r of estado.base.registros) {
+      if (!r.retDet || !r.retDet.credito) continue;
+      const d = r.retDet;
+      const p = { r, credito: d.credito, retido: d.retido, atraso: 0, atrasoQ: 0, canc: 0, cancQ: 0, prev: 0, prevQ: 0, recup: 0, recupQ: 0 };
+      for (const x of d.cotas) {
+        const tipo = tipoCota(x), chave = chaveCota(r, x), rec = estado.recuperadas.has(chave) && x.pesa;
+        cotas.push({ r, x, tipo, chave, rec });
+        if (tipo === 'atraso') { p.atraso += x.credito; p.atrasoQ++; }
+        if (tipo === 'cancelada') { p.canc += x.credito; p.cancQ++; }
+        if (tipo === 'prevencao') { p.prev += x.credito; p.prevQ++; }
+        if (rec) { p.recup += x.credito; p.recupQ++; }
+      }
+      C += d.credito; R += d.retido;
+      parceiros.push(p);
+    }
+    return { parceiros, cotas, C, R };
+  }
+
+  function renderRetencao() {
+    const D = dadosRetencao();
+    $('#retVazio').hidden = D.parceiros.length > 0;
+    $('#retConteudo').hidden = D.parceiros.length === 0;
+    if (!D.parceiros.length) return;
+    const { C, R } = D;
+    const soma = (k) => D.parceiros.reduce((t, p) => t + p[k], 0);
+    const atraso = soma('atraso'), canc = soma('canc'), prev = soma('prev'), recup = soma('recup');
+    const atrasoQ = soma('atrasoQ'), cancQ = soma('cancQ'), prevQ = soma('prevQ'), recupQ = soma('recupQ');
+    const gns = Array.from(new Set(D.parceiros.map(p => p.r.gn).filter(Boolean)));
+    $('#retSobre').textContent = `Programa Qualy ${estado.regras.ano}${gns.length === 1 ? ' · carteira de ' + gns[0] : ''}`;
+    const datas = D.parceiros.map(p => p.r.retDet.em).sort();
+    const ult = datas.length ? new Date(datas[datas.length - 1]) : null;
+    $('#retData').textContent = `${fmtN.format(D.parceiros.length)} parceiros · ${fmtN.format(D.parceiros.reduce((t, p) => t + p.r.retDet.cotasJanela, 0))} cotas na janela${ult ? ` · extrato de ${ult.toLocaleDateString('pt-BR')} às ${ult.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}`;
+    const k = (icone, v, t, sub, cls) => `<div class="stat ${cls || ''}"><i class="ti ti-${icone}" aria-hidden="true"></i><div><b>${v}</b><span>${t}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
+    $('#retKpis').innerHTML =
+      k('shield-check', pct(R / C), 'retenção da carteira', `${brl(R)} retidos de ${brl(C)}`) +
+      k('clock-exclamation', brl(atraso), 'em atraso pesando', `${atrasoQ} cotas · ${pct(atraso / C)} da carteira`) +
+      k('circle-x', brl(canc), 'cancelado pesando', `${cancQ} cotas · ${pct(canc / C)} da carteira`) +
+      k('alert-triangle', brl(prev), 'prevenção (1 parcela)', `${prevQ} cotas · ainda não pesam`) +
+      k('circle-check', pct((R + recup) / C), 'retenção com as recuperadas', `${recupQ} cotas · +${brl(recup)}`, recupQ ? 'stat-destaque' : '');
+    // Barra: retido | recuperado | atraso pendente | cancelado pendente
+    const recAtr = D.cotas.filter(c => c.rec && c.tipo === 'atraso').reduce((t, c) => t + c.x.credito, 0);
+    const recCan = recup - recAtr;
+    const seg = (v, cls, t) => v > 0 ? `<div class="seg ${cls}" style="flex:${v}" title="${t}: ${brl(v)} (${pct(v / C)})"></div>` : '';
+    $('#retBarra').innerHTML = `<div class="segs">${seg(R, 'retido', 'Retido')}${seg(recup, 'recup', 'Recuperado')}${seg(atraso - recAtr, 'atr', 'Atraso pendente')}${seg(canc - recCan, 'can', 'Cancelado pendente')}</div>
+      <div class="legenda-ret"><span><i class="retido"></i>Retido ${pct(R / C)}</span><span><i class="recup"></i>Recuperado ${pct(recup / C)}</span><span><i class="atr"></i>Atraso pendente ${pct((atraso - recAtr) / C)}</span><span><i class="can"></i>Cancelado pendente ${pct((canc - recCan) / C)}</span></div>`;
+
+    // Por parceiro
+    const parcs = D.parceiros.slice().sort((a, b) => (b.atraso + b.canc) - (a.atraso + a.canc));
+    const selP = $('#rParceiro').value;
+    $('#retParceiros').innerHTML = `<thead><tr><th>Parceiro</th><th class="num">Retenção</th><th class="num">Em atraso</th><th class="num">Cancelado</th><th class="num">Recuperado</th><th class="num">Retenção c/ recuperadas</th></tr></thead><tbody>` +
+      parcs.map(p => `<tr data-parc="${esc(p.r.id)}" class="${selP === p.r.id ? 'sel' : ''}"><td class="nome">${esc(p.r.nome)}<small>Código ${esc(p.r.id)}</small></td>
+        <td class="num"><b>${pct(p.retido / p.credito)}</b></td>
+        <td class="num">${p.atrasoQ ? `${brl(p.atraso)}<small class="muted" style="display:block">${p.atrasoQ} cotas</small>` : '—'}</td>
+        <td class="num">${p.cancQ ? `${brl(p.canc)}<small class="muted" style="display:block">${p.cancQ} cotas</small>` : '—'}</td>
+        <td class="num">${p.recupQ ? `${brl(p.recup)}<small class="muted" style="display:block">${p.recupQ} cotas</small>` : '—'}</td>
+        <td class="num">${p.recupQ ? `<b class="bom">${pct((p.retido + p.recup) / p.credito)}</b>` : pct(p.retido / p.credito)}</td></tr>`).join('') + '</tbody>';
+
+    // Filtros
+    const opts = (sel, vals, rot) => { const a = sel.value; sel.innerHTML = `<option value="">${rot}</option>` + vals.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join(''); if (vals.some(([v]) => v === a)) sel.value = a; };
+    opts($('#rParceiro'), parcs.slice().sort((a, b) => a.r.nome.localeCompare(b.r.nome, 'pt-BR')).map(p => [p.r.id, p.r.nome]), 'Todos os parceiros');
+    opts($('#rProduto'), Array.from(new Set(D.cotas.map(c => c.x.produto).filter(Boolean))).sort().map(v => [v, v]), 'Todos os produtos');
+
+    const q = $('#rBusca').value.trim().toLowerCase(), fp = $('#rParceiro').value, ft = $('#rTipo').value, fn = $('#rParcelas').value, fpr = $('#rProduto').value, fs = $('#rStatus').value;
+    const lista = D.cotas.filter(c => {
+      if (ft === 'pesando' && c.tipo === 'prevencao') return false;
+      if (ft !== 'pesando' && ft !== 'todas' && c.tipo !== ft) return false;
+      if (fp && c.r.id !== fp) return false;
+      if (fpr && c.x.produto !== fpr) return false;
+      if (fn === '1' && c.x.parcelasAtraso !== 1) return false;
+      if (fn === '2' && c.x.parcelasAtraso !== 2) return false;
+      if (fn === '3' && c.x.parcelasAtraso < 3) return false;
+      if (fs === 'pend' && c.rec) return false;
+      if (fs === 'rec' && !c.rec) return false;
+      if (q && !`${c.x.consorciado} ${c.x.grupo}/${c.x.cota} ${c.r.nome} ${c.r.id}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const ordemTipo = { atraso: 0, cancelada: 1, prevencao: 2 };
+    lista.sort((a, b) => ordemTipo[a.tipo] - ordemTipo[b.tipo] || b.x.parcelasAtraso - a.x.parcelasAtraso || b.x.diasAtraso - a.x.diasAtraso || (b.x.cancelamento || '').localeCompare(a.x.cancelamento || '') || b.x.credito - a.x.credito);
+    estado.retFiltradas = lista;
+    const credPend = lista.filter(c => c.tipo !== 'prevencao' && !c.rec).reduce((t, c) => t + c.x.credito, 0);
+    $('#rContagem').textContent = `${fmtN.format(lista.length)} cotas · ${brl(credPend)} pendentes pesando nesta lista · recuperar todas as pendentes leva a carteira de ${pct((R + recup) / C)} para ${pct((R + recup + credPend) / C)}`;
+    const dataBR = d => d ? d.split('-').reverse().join('/') : '—';
+    $('#retCotas').innerHTML = `<thead><tr><th class="no-print">Recuperada</th><th>Tipo</th><th>Parceiro</th><th>Grupo/cota</th><th>Cliente</th><th class="num">Parc. pagas</th><th class="num">Atraso / cancelamento</th><th class="num">Crédito</th><th class="num">Impacto carteira · parceiro</th></tr></thead><tbody>` +
+      (lista.slice(0, estado.retLimite).map(c => `<tr class="${c.rec ? 'rec-ok' : ''}">
+        <td class="no-print">${c.tipo === 'prevencao' ? '' : `<label class="tick"><input type="checkbox" data-rec="${esc(c.chave)}" ${c.rec ? 'checked' : ''} aria-label="Marcar cota ${esc(c.x.grupo)}/${esc(c.x.cota)} como recuperada"></label>`}</td>
+        <td><span class="tag ${c.tipo === 'atraso' ? 'alerta' : c.tipo === 'cancelada' ? 'canc' : ''}">${ROTULO_TIPO[c.tipo]}</span></td>
+        <td class="small">${esc(c.r.nome)}</td>
+        <td class="nowrap">${esc(c.x.grupo)}/${esc(c.x.cota)}<small class="muted" style="display:block">${esc((c.x.produto || '').toLowerCase())}</small></td>
+        <td>${esc(c.x.consorciado)}${c.x.situacao && !/^NORMAL$|^CANCELADO$/i.test(c.x.situacao) ? ` <span class="tag">${esc(c.x.situacao.toLowerCase())}</span>` : ''}</td>
+        <td class="num">${c.x.parcelasPagas ?? '—'}</td>
+        <td class="num nowrap">${c.tipo === 'cancelada' ? `cancelada em ${dataBR(c.x.cancelamento)}` : `${c.x.parcelasAtraso} parc. · ${c.x.diasAtraso} dias`}</td>
+        <td class="num nowrap">${brl(c.x.credito)}</td>
+        <td class="num nowrap">${c.tipo === 'prevencao' ? '<span class="muted">não pesa</span>' : `+${pct(c.x.credito / C)} · +${pct(c.x.credito / c.r.retDet.credito)}`}</td></tr>`).join('')
+        || '<tr><td colspan="9" class="muted" style="text-align:center;padding:28px">Nenhuma cota com esses filtros.</td></tr>') + '</tbody>';
+    $('#rMais').hidden = lista.length <= estado.retLimite;
+    $('#rMais').textContent = `Mostrar mais (${fmtN.format(lista.length - estado.retLimite)} restantes)`;
+  }
+
+  function exportarRetencao() {
+    if (!window.XLSX) return;
+    const linhas = (estado.retFiltradas || []).map(c => ({
+      'Recuperada': c.rec ? 'Sim' : '', 'Tipo': ROTULO_TIPO[c.tipo], 'Cód. parceiro': c.r.id, 'Parceiro': c.r.nome, 'Grupo': c.x.grupo, 'Cota': c.x.cota, 'Cliente': c.x.consorciado,
+      'Produto': c.x.produto, 'Situação': c.x.situacao, 'Parcelas pagas': c.x.parcelasPagas, 'Parcelas em atraso': c.x.parcelasAtraso, 'Dias em atraso': c.x.diasAtraso,
+      'Cancelada em': c.x.cancelamento ? c.x.cancelamento.split('-').reverse().join('/') : '', 'Crédito': c.x.credito
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhas), 'Retencao');
+    XLSX.writeFile(wb, `Retencao-carteira-${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.xlsx`);
+  }
+
   /* ---------- Recuperação de retenção ---------- */
   function renderRecuperacao(r, alvoNome) {
     const regras = estado.regras, cats = regras.categorias, u = ultimo(), mp = parcial();
@@ -393,8 +515,8 @@
 
     // Ordem de recuperação: em atraso (mais parcelas primeiro), depois canceladas (mais recentes primeiro)
     const pesam = det.cotas.filter(x => x.pesa);
-    const atraso = pesam.filter(x => !/CANCEL/i.test(x.situacao)).sort((a, b) => b.parcelasAtraso - a.parcelasAtraso || b.diasAtraso - a.diasAtraso || b.credito - a.credito);
-    const canceladas = pesam.filter(x => /CANCEL/i.test(x.situacao)).sort((a, b) => (b.cancelamento || '').localeCompare(a.cancelamento || '') || b.credito - a.credito);
+    const atraso = pesam.filter(x => !/^CANCELAD/i.test(x.situacao)).sort((a, b) => b.parcelasAtraso - a.parcelasAtraso || b.diasAtraso - a.diasAtraso || b.credito - a.credito);
+    const canceladas = pesam.filter(x => /^CANCELAD/i.test(x.situacao)).sort((a, b) => (b.cancelamento || '').localeCompare(a.cancelamento || '') || b.credito - a.credito);
     const prevencao = det.cotas.filter(x => !x.pesa && x.parcelasAtraso > 0).sort((a, b) => b.diasAtraso - a.diasAtraso);
     let acumulado = det.retido, marcou = needMes === null || retAtual >= needMes - 1e-9;
     const dataBR = d => d ? d.split('-').reverse().join('/') : '—';
@@ -1006,6 +1128,18 @@
   $('#fichaFechar').addEventListener('click', fecharFicha);
   $('#fichaFundo').addEventListener('click', fecharFicha);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ficha').hidden) fecharFicha(); });
+  ['#rBusca', '#rParceiro', '#rTipo', '#rParcelas', '#rProduto', '#rStatus'].forEach(x => $(x).addEventListener(x === '#rBusca' ? 'input' : 'change', () => { estado.retLimite = 200; renderRetencao(); }));
+  $('#rLimpar').addEventListener('click', () => { ['#rBusca', '#rParceiro', '#rParcelas', '#rProduto', '#rStatus'].forEach(x => { $(x).value = ''; }); $('#rTipo').value = 'pesando'; renderRetencao(); });
+  $('#rMais').addEventListener('click', () => { estado.retLimite += 300; renderRetencao(); });
+  $('#retParceiros').addEventListener('click', e => { const tr = e.target.closest('tr[data-parc]'); if (!tr) return; $('#rParceiro').value = $('#rParceiro').value === tr.dataset.parc ? '' : tr.dataset.parc; renderRetencao(); $('#retCotas').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#retCotas').addEventListener('change', async e => {
+    const cb = e.target.closest('input[data-rec]'); if (!cb) return;
+    if (cb.checked) estado.recuperadas.add(cb.dataset.rec); else estado.recuperadas.delete(cb.dataset.rec);
+    await A.gravar('recuperadas', Array.from(estado.recuperadas));
+    renderRetencao();
+  });
+  $('#retExportar').addEventListener('click', exportarRetencao);
+  $('#retImprimir').addEventListener('click', () => { document.body.classList.add('imprimindo-ret'); try { window.print(); } catch (e) { /* sem impressão */ } setTimeout(() => document.body.classList.remove('imprimindo-ret'), 500); });
   $('#kpis').addEventListener('click', e => { const b = e.target.closest('[data-lista]'); if (b) abrirLista(b.dataset.lista); });
   $('#fichaVoltar').addEventListener('click', () => {
     if (estado.modoRecuperacao && estado.fichaId) { const id = estado.fichaId; abrirFicha(id); return; }

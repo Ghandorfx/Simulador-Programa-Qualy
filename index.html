@@ -22,6 +22,7 @@
     </div>
     <nav class="nav" aria-label="Seções">
       <a href="#painel" data-rota="painel">Painel</a>
+      <a href="#retencao" data-rota="retencao">Retenção</a>
       <a href="#importar" data-rota="importar">Importar dados</a>
       <a href="#regras" data-rota="regras">Regras</a>
     </nav>
@@ -145,6 +146,58 @@
           </div>
         </div>
       </aside>
+    </div>
+  </section>
+
+  <!-- RETENÇÃO DA CARTEIRA -->
+  <section id="tela-retencao" data-tela="retencao" hidden>
+    <div class="vazio card" id="retVazio" hidden>
+      <h2>Sem dados de retenção por cota</h2>
+      <p>Importe o extrato de <b>Retenção</b> do BI em Importar dados para ver as cotas em atraso e canceladas da carteira.</p>
+      <a class="btn primario" href="#importar">Importar dados</a>
+    </div>
+    <div id="retConteudo" hidden>
+      <div class="resumo ret-resumo">
+        <div class="resumo-titulo">
+          <div class="resumo-cab"><p class="sobretitulo" id="retSobre"></p><h2>Retenção da carteira</h2>
+            <p class="tl-txt" id="retData"></p></div>
+          <div class="no-print acoes-imp" style="margin:0"><button class="btn" type="button" id="retExportar">Exportar lista</button><button class="btn" type="button" id="retImprimir">Imprimir / PDF</button></div>
+        </div>
+        <div class="ret-kpis" id="retKpis"></div>
+        <div class="ret-barra" id="retBarra"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px">
+        <h3>Por parceiro</h3>
+        <p class="muted small">Clique num parceiro para filtrar as cotas.</p>
+        <div class="scroll"><table class="tabela" id="retParceiros"></table></div>
+      </div>
+
+      <div class="filtros ret-filtros no-print">
+        <input type="search" id="rBusca" placeholder="Buscar cliente, grupo/cota ou parceiro" aria-label="Buscar">
+        <select id="rParceiro" aria-label="Parceiro"><option value="">Todos os parceiros</option></select>
+        <select id="rTipo" aria-label="Tipo">
+          <option value="pesando">Pesando (atraso + canceladas)</option>
+          <option value="atraso">Em atraso (pesando)</option>
+          <option value="cancelada">Canceladas</option>
+          <option value="prevencao">Prevenção (1 parcela)</option>
+          <option value="todas">Todas</option>
+        </select>
+        <select id="rParcelas" aria-label="Parcelas em atraso">
+          <option value="">Qualquer nº de parcelas em atraso</option>
+          <option value="1">1 parcela</option><option value="2">2 parcelas</option><option value="3">3 ou mais</option>
+        </select>
+        <select id="rProduto" aria-label="Produto"><option value="">Todos os produtos</option></select>
+        <select id="rStatus" aria-label="Recuperação">
+          <option value="">Recuperadas e pendentes</option><option value="pend">Só pendentes</option><option value="rec">Só recuperadas</option>
+        </select>
+        <button class="btn" type="button" id="rLimpar">Limpar filtros</button>
+      </div>
+      <div class="barra-tabela"><span class="muted small" id="rContagem"></span></div>
+      <div class="card tabela-card">
+        <div class="scroll"><table class="tabela ret-cotas" id="retCotas"></table></div>
+        <div class="mais"><button class="btn" id="rMais" type="button" hidden>Mostrar mais</button></div>
+      </div>
     </div>
   </section>
 

@@ -191,3 +191,37 @@ b.ruim, .rec-alvo.ruim { color: var(--danger) } b.bom { color: var(--ok) }
   .card { border-color: #ccc } .rec-topo { break-inside: avoid }
   .scroll { overflow: visible }
 }
+
+/* Página de retenção da carteira */
+a.stat-link { color: inherit; text-decoration: none; transition: background .15s }
+a.stat-link:hover { background: rgba(255,255,255,.14) }
+a.stat-link span { color: #6ff0b5 }
+.ret-resumo { margin-bottom: 16px }
+.ret-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px }
+.ret-kpis .stat { align-items: flex-start }
+.ret-kpis .stat b { font-size: 19px; white-space: nowrap }
+.resumo .btn { color: var(--ink) }
+.ret-kpis .stat small { display: block; font-size: 12px; color: #9fc3b1; margin-top: 2px }
+.stat-destaque { box-shadow: inset 0 0 0 2px #2fd08a }
+.ret-barra { margin-top: 18px }
+.segs { display: flex; height: 18px; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.08) }
+.seg.retido { background: #2fd08a } .seg.recup { background: #a7f3d0 } .seg.atr { background: #e8762b } .seg.can { background: #ff6b6b }
+.legenda-ret { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 13px; color: #cfe6da }
+.legenda-ret i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px }
+.legenda-ret i.retido { background: #2fd08a } .legenda-ret i.recup { background: #a7f3d0 } .legenda-ret i.atr { background: #e8762b } .legenda-ret i.can { background: #ff6b6b }
+#retParceiros tbody tr.sel td { background: color-mix(in srgb, var(--green-2) 12%, transparent) }
+.ret-filtros { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.ret-cotas td, .ret-cotas th { font-size: 13px; padding: 8px 8px } .ret-cotas td:nth-child(3) { max-width: 160px } .ret-cotas td:nth-child(5) { min-width: 180px }
+.ret-cotas tr { cursor: default !important }
+.ret-cotas tr.rec-ok td { background: color-mix(in srgb, var(--green-2) 10%, transparent) }
+.ret-cotas tr.rec-ok td:nth-child(5) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent) }
+.tick { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 36px; cursor: pointer }
+.tick input { width: 20px; height: 20px; accent-color: #0c7a4c; cursor: pointer }
+.tag.canc { background: color-mix(in srgb, #ff6b6b 18%, transparent); color: light-dark(#a3241e, #ffb1aa) }
+@media print {
+  body.imprimindo-ret .topo, body.imprimindo-ret .filtros, body.imprimindo-ret .mais { display: none !important }
+  body.imprimindo-ret main { display: block !important; padding: 0 }
+  body.imprimindo-ret [data-tela]:not(#tela-retencao) { display: none !important }
+  body.imprimindo-ret .resumo { background: #fff !important; color: #000; border: 1px solid #ccc }
+  body.imprimindo-ret .stat, body.imprimindo-ret .ret-kpis .stat small, body.imprimindo-ret .tl-txt, body.imprimindo-ret .legenda-ret, body.imprimindo-ret .sobretitulo { color: #000 !important; background: #f3f3f3 }
+}
