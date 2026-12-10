@@ -2,7 +2,17 @@
 .resumo { background: var(--green); color: #fff; border-radius: 14px; padding: clamp(20px, 3vw, 32px); margin-bottom: 20px }
 .resumo .muted { color: #b9d6c7 }
 .resumo-titulo { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 24px; margin-bottom: 18px }
-.resumo-titulo p { margin: 6px 0 0 }
+.resumo-cab { flex: 1 1 520px }
+.sobretitulo { margin: 0 0 6px !important; font-size: 13px; font-weight: 600; color: #6ff0b5 }
+.linha-ciclo { margin-top: 14px; max-width: 640px }
+.tl { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px }
+.tl-mes { border-radius: 6px; padding: 6px 8px 7px; background: rgba(255,255,255,.06); border-top: 3px solid rgba(255,255,255,.18) }
+.tl-mes span { display: block; font-size: 13px; font-weight: 700 }
+.tl-mes small { display: block; font-size: 11px; color: #9fc3b1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tl-mes.fechado { background: rgba(47,208,138,.16); border-top-color: #2fd08a }
+.tl-mes.parcial { background: repeating-linear-gradient(135deg, rgba(232,118,43,.22) 0 6px, rgba(232,118,43,.10) 6px 12px); border-top-color: var(--accent) }
+.tl-mes.parcial small { color: #ffc89f }
+.tl-txt { margin: 8px 0 0 !important; font-size: 13px; color: #b9d6c7 }
 .resumo-stats { display: flex; flex-wrap: wrap; gap: 10px }
 .stat { display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,.07); border-radius: 10px; padding: 10px 14px }
 .stat i { font-size: 22px; color: #6ff0b5 }
@@ -20,7 +30,7 @@
 .chip.up { background: rgba(47,208,138,.2); color: #6ff0b5 } .chip.dn { background: rgba(255,120,110,.2); color: #ffb1aa } .chip.eq { background: rgba(255,255,255,.1); color: #cfe6da }
 .escada-nota { font-size: 12px; color: #9fc3b1; margin: 10px 0 0 }
 .degrau .nm-c { display: none }
-@media (max-width: 600px) { .escada { gap: 4px; height: 190px } .degrau .nm-l { display: none } .degrau .nm-c { display: block; font-size: 11px } .degrau .chip { font-size: 11px; padding: 1px 6px } .resumo .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 600px) { .tl-mes small { display: none } .tl-mes { padding: 6px 4px; text-align: center } .escada { gap: 4px; height: 190px } .degrau .nm-l { display: none } .degrau .nm-c { display: block; font-size: 11px } .degrau .chip { font-size: 11px; padding: 1px 6px } .resumo .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 22px }
 .kpi { background: rgba(255,255,255,.07); border-radius: 10px; padding: 14px 16px; border: 0; color: inherit; font: inherit; text-align: left; display: flex; flex-direction: column }
 button.kpi { cursor: pointer; transition: background .15s }

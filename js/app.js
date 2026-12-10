@@ -32,6 +32,7 @@
   const ultimo = () => estado.regras.ultimoMes || (estado.base.mesParcial ? Math.max(1, estado.base.mesParcial - 1) : M.ultimoMesBase(estado.base.registros));
   // Mês em andamento (atualizado pelos extratos diários do BI), logo após o último mês fechado
   const parcial = () => { const m = estado.base.mesParcial; return m && m === ultimo() + 1 ? m : null; };
+  const fimC = c => c === 1 ? 6 : 12;
   const nomeCiclo = c => c === 1 ? '1º ciclo (jan–jun)' : '2º ciclo (jul–dez)';
 
   /* ---------- Carga e persistência ---------- */
@@ -160,7 +161,24 @@
     const u = ultimo(), ciclo = u <= 6 ? 1 : 2;
     const fim = ciclo === 1 ? 6 : 12, rest = fim - u;
     $('#resumoTitulo').textContent = `${nomeCiclo(ciclo)}: classificação no ritmo atual`;
-    $('#resumoSub').textContent = `Apurado até ${M.MESES[u - 1].toLowerCase()} · ${rest > 0 ? (rest === 1 ? 'falta 1 mês' : `faltam ${rest} meses`) : 'ciclo encerrado'}`;
+    // Sobretítulo: programa e carteira (GN único, quando for o caso)
+    const gnsBase = Array.from(new Set(regs.map(r => r.gn).filter(Boolean)));
+    $('#resumoSobre').textContent = `Programa Qualy ${estado.regras.ano}${gnsBase.length === 1 ? ' · carteira de ' + gnsBase[0] : gnsBase.length > 1 ? ` · ${gnsBase.length} GNs` : ''}`;
+    // Linha do tempo do ciclo: meses fechados, mês em andamento e meses a apurar
+    const iniC = ciclo === 1 ? 1 : 7, mpR = parcial();
+    const hoje = new Date();
+    let diasTxt = '';
+    if (mpR && hoje.getFullYear() === estado.regras.ano && hoje.getMonth() + 1 === mpR) {
+      const fimMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate(), faltam = fimMes - hoje.getDate();
+      diasTxt = faltam > 0 ? ` · ${faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`} para fechar ${M.MESES[mpR - 1].toLowerCase()}` : ` · último dia de ${M.MESES[mpR - 1].toLowerCase()}`;
+    }
+    const quandoBI = estado.base.atualizadoBI ? new Date(estado.base.atualizadoBI) : null;
+    const meses = []; for (let m = iniC; m <= fimC(ciclo); m++) meses.push(m);
+    $('#resumoSub').innerHTML = `<div class="tl" role="list">${meses.map(m => {
+        const st = m <= u ? 'fechado' : m === mpR ? 'parcial' : 'futuro';
+        return `<div class="tl-mes ${st}" role="listitem"><span>${M.MESES_CURTOS[m - 1]}</span><small>${st === 'fechado' ? 'fechado' : st === 'parcial' ? 'em andamento' : 'a apurar'}</small></div>`;
+      }).join('')}</div>
+      <p class="tl-txt">${u - iniC + 1 > 0 ? `${Math.min(u, fimC(ciclo)) - iniC + 1} de 6 meses fechados` : 'Ciclo começando'}${rest > 0 ? ` · ${rest === 1 ? 'falta 1 mês' : `faltam ${rest} meses`}` : ' · ciclo encerrado'}${diasTxt}${quandoBI && mpR ? ` · BI atualizado em ${quandoBI.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${quandoBI.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>`;
 
     // Escada de categorias: quantos parceiros em cada degrau e a variação em relação à vigente
     const cats = estado.regras.categorias;
