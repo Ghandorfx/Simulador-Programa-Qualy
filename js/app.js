@@ -1,0 +1,883 @@
+/* Interface do Simulador Qualy */
+{
+  'use strict';
+  const M = window.Motor, I = window.Importador, A = window.Armazenamento;
+  const $ = s => document.querySelector(s);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtR = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtN = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
+  const fmtV = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const brl = v => v === null || v === undefined || !isFinite(v) ? '—' : fmtR.format(v);
+  const pct = (v, d = 2) => v === null || v === undefined || !isFinite(v) ? '—' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%';
+  const COR = { 'Qualifying': '--c-qualifying', 'Bronze': '--c-bronze', 'Prata': '--c-prata', 'Ouro': '--c-ouro', 'Diamante': '--c-diamante', 'Platinum': '--c-platinum', 'Top Team': '--c-topteam' };
+  const cor = n => `var(${COR[n] || '--c-qualifying'})`;
+  const selo = n => n ? `<span class="selo" style="--cor:${cor(n)}">${esc(n)}</span>` : '<span class="muted">—</span>';
+  const clone = o => JSON.parse(JSON.stringify(o));
+
+  const estado = {
+    base: { registros: [], arquivo: null, importadoEm: null },
+    regras: clone(M.REGRAS_PADRAO),
+    historico: [],
+    prefs: { gn: '' },
+    calc: new Map(),
+    filtrados: [],
+    limite: 100,
+    ordem: { campo: 'qualy', dir: -1 },
+    pendente: null,
+    fichaId: null
+  };
+
+  const ultimo = () => estado.regras.ultimoMes || (estado.base.mesParcial ? Math.max(1, estado.base.mesParcial - 1) : M.ultimoMesBase(estado.base.registros));
+  // Mês em andamento (atualizado pelos extratos diários do BI), logo após o último mês fechado
+  const parcial = () => { const m = estado.base.mesParcial; return m && m === ultimo() + 1 ? m : null; };
+  const nomeCiclo = c => c === 1 ? '1º ciclo (jan–jun)' : '2º ciclo (jul–dez)';
+
+  /* ---------- Carga e persistência ---------- */
+  async function carregar() {
+    const [base, regras, hist, prefs] = await Promise.all([A.ler('base'), A.ler('regras'), A.ler('historico'), A.ler('prefs')]);
+    if (prefs && typeof prefs === 'object') estado.prefs = Object.assign({ gn: '' }, prefs);
+    if (base && Array.isArray(base.registros)) estado.base = base;
+    if (regras && Array.isArray(regras.categorias)) estado.regras = Object.assign(clone(M.REGRAS_PADRAO), regras);
+    if (Array.isArray(hist)) estado.historico = hist;
+    recalcular();
+    rota();
+  }
+
+  function recalcular() {
+    estado.calc.clear();
+    const u = ultimo();
+    for (const r of estado.base.registros) estado.calc.set(r.id, M.calcular(r, estado.regras, u));
+    $('#anoTopo').textContent = estado.regras.ano;
+    const n = estado.base.registros.length;
+    const mp = parcial(), quando = estado.base.atualizadoBI ? new Date(estado.base.atualizadoBI) : null;
+    $('#statusBase').textContent = n ? `${fmtN.format(n)} comissionados · fechado até ${M.MESES[u - 1].toLowerCase()}${mp ? ` · ${M.MESES[mp - 1].toLowerCase()} parcial${quando ? ' (' + quando.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}` : ''}` : 'Base vazia';
+    montarFiltros();
+    renderPainel();
+  }
+
+  /* ---------- Rotas ---------- */
+  function rota() {
+    const r = (location.hash || '#painel').slice(1);
+    const tela = ['painel', 'importar', 'regras'].includes(r) ? r : 'painel';
+    document.querySelectorAll('[data-tela]').forEach(s => { s.hidden = s.dataset.tela !== tela; });
+    document.querySelectorAll('[data-rota]').forEach(a => a.removeAttribute('aria-current'));
+    document.querySelectorAll('[data-rota]').forEach(a => { if (a.dataset.rota === tela) a.setAttribute('aria-current', 'page'); });
+    if (tela === 'importar') renderHistorico();
+    if (tela === 'regras') renderRegras();
+  }
+  window.addEventListener('hashchange', rota);
+
+  /* ---------- Painel ---------- */
+  function montarFiltros() {
+    const regs = estado.base.registros;
+    const preencher = (sel, valores, rotulo) => {
+      const atual = sel.value;
+      const uni = Array.from(new Set(valores.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      sel.innerHTML = `<option value="">${rotulo}</option>` + uni.map(v => `<option>${esc(v)}</option>`).join('');
+      if (uni.includes(atual)) sel.value = atual;
+    };
+    preencher($('#fGn'), regs.map(r => r.gn), 'Todos os GNs');
+    preencher($('#fBandeira'), regs.map(r => r.bandeira), 'Todas as bandeiras');
+    preencher($('#fCanal'), regs.map(r => r.canal), 'Todos os canais');
+    const atualC = $('#fClasse').value;
+    $('#fClasse').innerHTML = '<option value="">Todas as classificações</option>' + estado.regras.categorias.map(c => `<option>${esc(c.nome)}</option>`).join('');
+    $('#fClasse').value = atualC;
+  }
+
+  function movimento(c) {
+    if (c.indiceVigente < 0) return '';
+    return c.atual.indice > c.indiceVigente ? 'sobe' : c.atual.indice < c.indiceVigente ? 'cai' : 'mantem';
+  }
+
+  function proximoNivel(r, c) {
+    const cats = estado.regras.categorias;
+    const alvo = c.atual.indice + 1;
+    if (alvo >= cats.length) return { texto: 'Categoria máxima', valor: -1 };
+    const s = M.simular(r, estado.regras, ultimo(), 'ciclo', cats[alvo].nome);
+    if (!s || s.encerrado) return { texto: 'Ciclo encerrado', valor: -1, alvo: cats[alvo].nome };
+    if (s.inalcancavel) return { texto: 'Retenção inalcançável', valor: Infinity, alvo: cats[alvo].nome };
+    const mp = parcial();
+    if (mp) {
+      const feito = r.prod[mp - 1] || 0, falta = Math.max(0, s.producaoBrutaNecessaria - feito);
+      return { texto: falta ? brl(falta) : 'Meta do mês feita', valor: falta, alvo: cats[alvo].nome, s, feito, falta };
+    }
+    return { texto: brl(s.producaoBrutaNecessaria), valor: s.producaoBrutaNecessaria, alvo: cats[alvo].nome, s };
+  }
+
+  const COLUNAS = [
+    { id: 'id', t: 'Código' }, { id: 'nome', t: 'Comissionado' },
+    { id: 'vigente', t: 'Vigente' }, { id: 'atual', t: 'Ciclo atual' }, { id: 'anual', t: 'Anual' },
+    { id: 'qualy', t: 'Qualy média', num: true }, { id: 'ret', t: 'Retenção', num: true },
+    { id: 'prox', t: 'Próximo nível · bruta/mês', num: true }, { id: 'viagem', t: 'Viagem' }
+  ];
+
+  function valorOrdem(r, campo) {
+    const c = estado.calc.get(r.id);
+    switch (campo) {
+      case 'id': return Number(r.id) || r.id;
+      case 'nome': return r.nome;
+      case 'bandeira': return r.bandeira;
+      case 'vigente': return M.idxCategoria(estado.regras, r.vigente);
+      case 'atual': return c.atual.indice;
+      case 'anual': return c.anual.indice;
+      case 'qualy': return c.atual.mediaQualy || 0;
+      case 'ret': return c.atual.mediaRetencao || 0;
+      case 'prox': return proximoNivel(r, c).valor;
+      case 'viagem': return c.viagem.total ?? -1;
+    }
+    return 0;
+  }
+
+  function filtrar() {
+    const q = $('#fBusca').value.trim().toLowerCase();
+    const gn = $('#fGn').value, ban = $('#fBandeira').value, can = $('#fCanal').value, cl = $('#fClasse').value, mov = $('#fMov').value;
+    const res = estado.base.registros.filter(r => {
+      const c = estado.calc.get(r.id);
+      if (q && !(`${r.id} ${r.nome} ${r.pvCod} ${r.pvNome}`.toLowerCase().includes(q))) return false;
+      if (gn && r.gn !== gn) return false;
+      if (ban && r.bandeira !== ban) return false;
+      if (can && r.canal !== can) return false;
+      if (cl && c.atual.classe !== cl) return false;
+      if (mov && movimento(c) !== mov) return false;
+      return true;
+    });
+    const { campo, dir } = estado.ordem;
+    res.sort((a, b) => {
+      const va = valorOrdem(a, campo), vb = valorOrdem(b, campo);
+      if (typeof va === 'string' || typeof vb === 'string') return String(va).localeCompare(String(vb), 'pt-BR') * dir;
+      return (va - vb) * dir;
+    });
+    estado.filtrados = res;
+  }
+
+  function renderPainel() {
+    const regs = estado.base.registros;
+    $('#painelVazio').hidden = regs.length > 0;
+    $('#painelConteudo').hidden = regs.length === 0;
+    if (!regs.length) return;
+    const u = ultimo(), ciclo = u <= 6 ? 1 : 2;
+    const fim = ciclo === 1 ? 6 : 12, rest = fim - u;
+    $('#resumoTitulo').textContent = `${nomeCiclo(ciclo)}: classificação no ritmo atual`;
+    $('#resumoSub').textContent = `Apurado até ${M.MESES[u - 1].toLowerCase()} · ${rest > 0 ? (rest === 1 ? 'falta 1 mês' : `faltam ${rest} meses`) : 'ciclo encerrado'}`;
+
+    // Distribuição (usa os filtros exceto classificação)
+    const cats = estado.regras.categorias;
+    const cont = cats.map(() => 0);
+    let sobe = 0, cai = 0, nac = 0, int = 0, carro = 0;
+    for (const r of regs) {
+      const c = estado.calc.get(r.id);
+      cont[c.atual.indice]++;
+      const m = movimento(c);
+      if (m === 'sobe') sobe++; if (m === 'cai') cai++;
+      if (c.viagem.destino === 'Internacional') int++; else if (c.viagem.destino === 'Nacional') nac++;
+      if (c.carro && c.carro.elegivel) carro++;
+    }
+    const sel = $('#fClasse').value;
+    $('#distrib').innerHTML = cats.map((c, i) => cont[i] ? `<button type="button" data-classe="${esc(c.nome)}" class="${sel === c.nome ? 'ativo' : ''}" style="--cor:${cor(c.nome)};flex:${cont[i]}" title="${esc(c.nome)}: ${cont[i]}">${cont[i] / regs.length > 0.06 ? cont[i] : ''}</button>` : '').join('');
+    $('#distribLegenda').innerHTML = cats.map((c, i) => `<span>${selo(c.nome)} <b>${cont[i]}</b></span>`).join('');
+    const kpi = (v, t, tipo) => tipo ? `<button type="button" class="kpi" data-lista="${tipo}"><b>${fmtN.format(v)}</b><span>${t}</span><em>Ver parceiros</em></button>` : `<div class="kpi"><b>${fmtN.format(v)}</b><span>${t}</span></div>`;
+    $('#kpis').innerHTML = kpi(regs.length, 'comissionados na base') + kpi(sobe, 'sobem de categoria em relação à vigente', 'sobe') + kpi(cai, 'caem de categoria', 'cai') +
+      (ciclo === 2 ? kpi(int, 'com viagem internacional projetada', 'int') + kpi(nac, 'com viagem nacional projetada', 'nac') + kpi(carro, 'elegíveis ao veículo (sem checar exclusividade)', 'carro') : '');
+
+    filtrar();
+    const lista = estado.filtrados;
+    $('#contagem').textContent = `${fmtN.format(lista.length)} de ${fmtN.format(regs.length)} comissionados`;
+    const mpc = parcial();
+    const titulo = c => c.id === 'prox' && mpc ? `Próximo nível · falta em ${M.MESES_CURTOS[mpc - 1].toLowerCase()}` : c.t;
+    $('#cabecalho').innerHTML = COLUNAS.map(c => `<th data-ord="${c.id}" class="${c.num ? 'num ' : ''}${estado.ordem.campo === c.id ? (estado.ordem.dir > 0 ? 'ord-asc' : 'ord-desc') : ''}">${titulo(c)}</th>`).join('');
+    $('#corpo').innerHTML = lista.slice(0, estado.limite).map(r => {
+      const c = estado.calc.get(r.id), m = movimento(c), p = proximoNivel(r, c);
+      const seta = m === 'sobe' ? '<span class="seta sobe" title="Sobe">▲</span>' : m === 'cai' ? '<span class="seta cai" title="Cai">▼</span>' : '';
+      const v = c.viagem.destino;
+      const tagV = v === 'Internacional' ? '<span class="tag int">Internacional</span>' : v === 'Nacional' ? '<span class="tag nac">Nacional</span>' : v ? '<span class="tag">Sem viagem</span>' : '<span class="muted">—</span>';
+      return `<tr data-id="${esc(r.id)}" tabindex="0">
+        <td class="num">${esc(r.id)}</td>
+        <td class="nome">${esc(r.nome)}<small>${esc([r.gn, r.bandeira].filter(Boolean).join(' · '))}</small></td>
+        <td>${selo(r.vigente)}</td>
+        <td class="nowrap">${selo(c.atual.classe)}${seta}${c.atual.travaTopTeam ? ' <span class="tag alerta" title="Conversão prestamista abaixo do mínimo">trava</span>' : ''}</td>
+        <td>${selo(c.anual.classe)}</td>
+        <td class="num">${brl(c.atual.mediaQualy)}</td>
+        <td class="num">${pct(c.atual.mediaRetencao)}</td>
+        <td class="num">${p.alvo ? `<small class="muted">${esc(p.alvo)}</small> ` : ''}${esc(p.texto)}</td>
+        <td>${tagV}</td></tr>`;
+    }).join('') || `<tr><td colspan="${COLUNAS.length}" class="muted" style="text-align:center;padding:32px">Nenhum comissionado com esses filtros.</td></tr>`;
+    $('#btnMais').hidden = lista.length <= estado.limite;
+    $('#btnMais').textContent = `Mostrar mais (${fmtN.format(lista.length - estado.limite)} restantes)`;
+  }
+
+  /* ---------- Ficha ---------- */
+  function abrirFicha(id) {
+    const r = estado.base.registros.find(x => x.id === id);
+    if (!r) return;
+    estado.fichaId = id;
+    $('#fichaVoltar').hidden = !estado.listaAberta;
+    $('#fichaCodigo').textContent = `Código ${r.id}${r.pvCod ? ' · PV ' + r.pvCod : ''}`;
+    $('#fichaNome').textContent = r.nome || '(sem nome)';
+    $('#fichaInfo').textContent = [r.bandeira, r.gn && 'GN ' + r.gn, r.rc && 'RC ' + r.rc, r.canal].filter(Boolean).join(' · ');
+    $('#ficha').hidden = false; $('#fichaFundo').hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderFicha(r, null);
+    $('#fichaCorpo').scrollTop = 0;
+    $('#fichaFechar').focus();
+  }
+  /* ---------- Listas detalhadas dos indicadores ---------- */
+  // Meta para fechar o ciclo (ou o ano) numa categoria, já descontando o produzido no mês em andamento
+  function metaPara(r, alvo, escopo) {
+    if (!alvo) return null;
+    const s = M.simular(r, estado.regras, ultimo(), escopo || 'ciclo', alvo);
+    if (!s) return null;
+    const mp = parcial(), feito = mp ? (r.prod[mp - 1] || 0) : 0;
+    if (s.encerrado) return { alvo, texto: 'ciclo encerrado' };
+    if (s.inalcancavel) return { alvo, texto: `retenção inalcançável (precisaria de ${pct(s.retencaoNecessaria)} nos meses restantes)`, ruim: true };
+    if (s.jaAtingida) return { alvo, texto: `garantida no ritmo atual, mantendo retenção de ${pct(s.retencaoNecessaria)}`, ok: true };
+    const falta = Math.max(0, s.producaoBrutaNecessaria - feito);
+    return { alvo, s, falta, texto: `${brl(s.producaoBrutaNecessaria)} brutos/mês com retenção de ${pct(s.retencaoNecessaria)}${mp ? ` · ${falta ? `faltam <b>${brl(falta)}</b> em ${M.MESES[mp - 1].toLowerCase()}` : `meta de ${M.MESES[mp - 1].toLowerCase()} já feita`}` : ''}`, ok: mp && !falta };
+  }
+
+  // Explica por que a categoria do ciclo ficou abaixo de uma referência
+  function motivoQueda(r, c, refIdx) {
+    const cats = estado.regras.categorias, ref = cats[refIdx], a = c.atual, m = [];
+    if (a.rankProducao < refIdx) m.push(`Produção Qualy média de ${brl(a.mediaQualy)}, abaixo da meta ${esc(ref.nome)} de ${brl(ref.producao)} (falta ${brl(ref.producao - (a.mediaQualy || 0))} na média)`);
+    if (a.rankRetencao < refIdx) m.push(`Retenção média de ${pct(a.mediaRetencao)}, abaixo dos ${pct(ref.retencao)} exigidos para ${esc(ref.nome)}`);
+    if (a.travaTopTeam) m.push(`Conversão prestamista de ${pct(r.conv2)}, abaixo dos ${pct(estado.regras.conversaoMinimaTopTeam)} exigidos para Top Team`);
+    return m;
+  }
+
+  function cartaoLista(r, c, linhas) {
+    const cats = estado.regras.categorias;
+    const mp = parcial();
+    return `<article class="lst-item">
+      <header><div><h3>${esc(r.nome)}</h3><p class="muted small">Código ${esc(r.id)} · ${esc(r.bandeira)}</p></div>
+        <button class="btn" type="button" data-ver="${esc(r.id)}">Ver ficha</button></header>
+      <div class="lst-classes">
+        <div><span>Vigente (1º ciclo)</span>${selo(cats[c.indiceCiclo1].nome)}</div>
+        <div><span>2º ciclo no ritmo atual</span>${selo(c.atual.classe)}</div>
+        <div><span>Anual</span>${selo(c.anual.classe)}</div>
+        <div><span>Qualy média ciclo</span><b>${brl(c.atual.mediaQualy)}</b></div>
+        <div><span>Retenção média ciclo</span><b>${pct(c.atual.mediaRetencao)}</b></div>
+        ${mp ? `<div><span>${M.MESES_CURTOS[mp - 1]} parcial</span><b>${brl(r.prod[mp - 1])}</b><small class="muted">ret. ${pct(r.ret[mp - 1])}</small></div>` : ''}
+      </div>
+      <ul class="checks">${linhas.join('')}</ul></article>`;
+  }
+  const li = (cls, t) => `<li class="${cls || ''}"><span>${t}</span></li>`;
+  const liMeta = (rot, m) => m ? li(m.ok ? 'ok' : m.ruim ? 'nao' : '', `<b>${rot} ${esc(m.alvo)}:</b> ${m.texto}`) : '';
+
+  function abrirLista(tipo) {
+    const cats = estado.regras.categorias, regras = estado.regras;
+    const itens = [];
+    for (const r of estado.base.registros) {
+      const c = estado.calc.get(r.id), mov = movimento(c), v = c.viagem, k = c.carro;
+      const acima = i => i + 1 < cats.length ? cats[i + 1].nome : null;
+      let linhas = null, ordem = 0;
+      if (tipo === 'sobe' && mov === 'sobe') {
+        ordem = c.atual.indice;
+        linhas = [li('ok', `Sobe de <b>${esc(r.vigente)}</b> para <b>${esc(c.atual.classe)}</b> se mantiver o ritmo`), liMeta('Para garantir', metaPara(r, c.atual.classe)), acima(c.atual.indice) ? liMeta('Para subir a', metaPara(r, acima(c.atual.indice))) : li('ok', 'Já na categoria máxima')];
+      } else if (tipo === 'cai' && mov === 'cai') {
+        ordem = c.indiceVigente;
+        linhas = [li('nao', `Cai de <b>${esc(r.vigente)}</b> para <b>${esc(c.atual.classe)}</b> no ritmo atual`),
+          ...motivoQueda(r, c, c.indiceVigente).map(t => li('nao', t)),
+          liMeta('Para manter', metaPara(r, r.vigente)),
+          acima(c.indiceVigente) ? liMeta('Para subir a', metaPara(r, acima(c.indiceVigente))) : ''];
+      } else if ((tipo === 'int' && v.destino === 'Internacional') || (tipo === 'nac' && v.destino === 'Nacional')) {
+        ordem = v.total;
+        const alvoManter = tipo === 'int' ? v.paraInternacional : v.paraNacional;
+        linhas = [li('ok', `${v.pontos1} ponto(s) no 1º ciclo (${esc(v.classe1)}) + ${v.pontos2} no 2º ciclo (${esc(v.classe2)}) = <b>${v.total} pontos</b>`),
+          li(v.criterioVenda ? 'ok' : 'nao', `Venda nos dois semestres ou em 4 meses do ano (${v.mesesVendaAno} meses com venda)`),
+          li('', 'Ativo no programa há 12 meses consecutivos (verificar)'),
+          liMeta(`Para não perder a viagem ${tipo === 'int' ? 'internacional' : 'nacional'}, fechar o 2º ciclo no mínimo em`, metaPara(r, alvoManter)),
+          tipo === 'nac' ? liMeta('Para ir à internacional, fechar o 2º ciclo em', metaPara(r, v.paraInternacional)) : '',
+          v.diaExtra ? li('ok', 'Top Team nos dois ciclos: 1 dia a mais') : ''];
+      } else if (tipo === 'carro' && k && c.indiceCiclo1 >= M.idxCategoria(regras, 'Diamante')) {
+        // Candidatos: 1º ciclo Diamante ou acima
+        const n1 = cats[c.indiceCiclo1].nome;
+        ordem = (k.elegivel ? 100 : 0) + c.indiceCiclo1;
+        linhas = [li(k.elegivel ? 'ok' : 'nao', k.elegivel ? `<b>Elegível ao veículo ${esc(k.elegivel)}</b> no ritmo atual` : '<b>Não elegível</b> no ritmo atual')];
+        if (n1 === 'Top Team') linhas.push(li(k.topTeam.ok ? 'ok' : 'nao', `Top Team nos dois ciclos e conversão prestamista anual de ${pct(regras.conversaoMinimaTopTeam, 0)} (atual ${pct(k.topTeam.conversao)})`), liMeta('Para manter', metaPara(r, 'Top Team')));
+        if (n1 === 'Platinum') linhas.push(li(k.platinum.ok ? 'ok' : '', 'Veículo Platinum: Platinum nos dois ciclos'), li(k.diamante.platinumDiamante ? 'ok' : '', 'Se cair para Diamante no 2º ciclo, fica com o veículo Diamante (8.2 c)'), liMeta('Para manter o veículo Platinum, fechar o 2º ciclo em', metaPara(r, 'Platinum')));
+        if (n1 === 'Diamante') {
+          const falta13 = Math.max(0, k.diamante.minimo - k.diamante.somaAnual);
+          linhas.push(li(k.diamante.ciclos ? 'ok' : 'nao', `Veículo Diamante: Diamante nos dois ciclos (${k.diamante.ciclos ? 'sim' : 'não'})`),
+            li(falta13 ? 'nao' : 'ok', `Produção Qualy no ano: ${brl(k.diamante.somaAnual)} de ${brl(k.diamante.minimo)}${falta13 ? ` · faltam ${brl(falta13)} de Qualy` : ''}`),
+            liMeta('Para manter o veículo Diamante, fechar o 2º ciclo em', metaPara(r, 'Diamante')),
+            li(k.platinum.ok ? 'ok' : '', 'Veículo Platinum: Platinum no 2º ciclo e no ano (8.2 b)'), liMeta('Para chegar ao veículo Platinum, fechar o 2º ciclo em', metaPara(r, 'Platinum')));
+        }
+        linhas.push(li('', 'Exclusividade Rodobens (verificar)'));
+      }
+      if (linhas) itens.push({ r, c, linhas: linhas.filter(Boolean), ordem });
+    }
+    itens.sort((a, b) => b.ordem - a.ordem || (b.c.atual.mediaQualy || 0) - (a.c.atual.mediaQualy || 0));
+    const titulos = { sobe: 'Sobem de categoria', cai: 'Caem de categoria', int: 'Viagem internacional projetada', nac: 'Viagem nacional projetada', carro: 'Veículo personalizado' };
+    const subt = { sobe: 'Em relação à categoria vigente, no ritmo atual do ciclo.', cai: 'Em relação à categoria vigente: o motivo, quanto falta para manter e para subir.', int: 'Soma dos pontos dos dois ciclos de 7 ou mais.', nac: 'Soma dos pontos dos dois ciclos de 6.', carro: 'Parceiros com 1º ciclo Diamante ou acima, elegíveis primeiro.' };
+    estado.fichaId = null; estado.listaAberta = tipo;
+    $('#fichaCodigo').textContent = `${itens.length} parceiro(s)`;
+    $('#fichaNome').textContent = titulos[tipo];
+    $('#fichaInfo').textContent = subt[tipo];
+    $('#fichaCorpo').innerHTML = itens.length ? itens.map(x => cartaoLista(x.r, x.c, x.linhas)).join('') : '<div class="card muted">Nenhum parceiro nesta situação.</div>';
+    $('#ficha').hidden = false; $('#fichaFundo').hidden = false; document.body.style.overflow = 'hidden';
+    $('#fichaCorpo').scrollTop = 0;
+    $('#fichaFechar').focus();
+  }
+
+  function fecharFicha() {
+    $('#ficha').hidden = true; $('#fichaFundo').hidden = true; document.body.style.overflow = ''; estado.fichaId = null; estado.listaAberta = null; $('#fichaVoltar').hidden = true;
+  }
+
+  function cardClasse(rot, per, extra) {
+    if (!per) return `<div class="classe-card" style="--cor:var(--line)"><div class="rot">${rot}</div><div class="val muted">—</div><p class="nota">Ainda não iniciado.</p></div>`;
+    const cats = estado.regras.categorias;
+    return `<div class="classe-card" style="--cor:${cor(per.classe)}">
+      <div class="rot">${rot}</div><div class="val">${esc(per.classe)}</div>
+      <dl>
+        <dt>Qualy média (ritmo atual)</dt><dd>${brl(per.mediaQualy)}</dd>
+        <dt>Retenção média</dt><dd>${pct(per.mediaRetencao)}</dd>
+        <dt>Nível por produção</dt><dd>${esc(cats[per.rankProducao].nome)}</dd>
+        <dt>Nível por retenção</dt><dd>${esc(cats[per.rankRetencao].nome)}</dd>
+        <dt>Média ÷ ${per.fim - per.inicio + 1} até agora</dt><dd>${brl(per.somaQualy / (per.fim - per.inicio + 1))}</dd>
+        <dt>Meses apurados</dt><dd>${per.apurados} de ${per.fim - per.inicio + 1}</dd>
+      </dl>${per.travaTopTeam ? '<p class="nota alerta">Atinge Top Team, mas a conversão prestamista está abaixo do mínimo: fica Platinum.</p>' : ''}${extra || ''}</div>`;
+  }
+
+  function renderFicha(r, simulado) {
+    const regras = estado.regras, cats = regras.categorias, u = ultimo();
+    const c = M.calcular(r, regras, u);
+    const ciclo = c.cicloAtual, fimC = ciclo === 1 ? 6 : 12, rest = fimC - u;
+    const mp = parcial(), feito = mp ? (r.prod[mp - 1] || 0) : 0;
+    let h = '';
+
+    // Classificações
+    const extra1 = ciclo === 2 && c.indiceVigente >= 0
+      ? `<p class="nota">Vigente importada: <b>${esc(r.vigente)}</b>${c.c1.classe !== r.vigente ? ` (pelos dados de jan–jun daria ${esc(c.c1.classe)})` : ''}.</p>` : '';
+    const c1 = ciclo === 2 && c.indiceVigente >= 0 ? Object.assign({}, c.c1, { classe: r.vigente }) : c.c1;
+    h += `<div class="classes">
+      ${cardClasse('1º ciclo · jan–jun' + (ciclo === 1 ? ' (em andamento)' : ''), c1, extra1)}
+      ${cardClasse('2º ciclo · jul–dez' + (ciclo === 2 && rest > 0 ? ' (em andamento)' : ''), c.c2)}
+      ${cardClasse('Anual' + (u < 12 ? ' (em andamento)' : ''), c.anual, `<p class="nota">Conversão prestamista anual: <b>${pct(r.convA)}</b></p>`)}
+    </div>`;
+
+    // Mês em andamento (extratos diários do BI)
+    if (mp) {
+      const pn = proximoNivel(r, c), qParc = M.qualyMes(r, mp - 1);
+      const box = (t, v, sub) => `<div><span>${t}</span><b>${v}</b>${sub ? `<small class="muted" style="display:block">${sub}</small>` : ''}</div>`;
+      h += `<div class="card"><h3>${M.MESES[mp - 1]} em andamento</h3>
+        <p class="muted small">Produção acumulada no mês e retenção atual, pelo último extrato do BI. O mês entra na classificação quando fechar.</p>
+        <div class="sim-res">
+          ${box('Produção no mês', brl(feito))}
+          ${box('Retenção atual', pct(r.ret[mp - 1]))}
+          ${box('Qualy parcial', brl(qParc))}
+          ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, pn.falta ? `faltam ${brl(pn.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pct(pn.s.retencaoNecessaria)} de retenção`) : box('Próximo nível', esc(pn.texto))}
+        </div></div>`;
+    }
+
+    // Gráfico mensal
+    const metaAtual = cats[c.atual.indice].producao, prox = cats[Math.min(c.atual.indice + 1, cats.length - 1)];
+    h += `<div class="card"><h3>Produção Qualy por mês</h3>
+      <div class="fig" id="figMensal"><svg></svg></div>
+      <div class="legenda-fig"><span><i class="bar"></i>Produção Qualy (bruta × retenção)</span>
+      ${metaAtual ? `<span style="color:${cor(c.atual.classe)}"><i></i>Meta ${esc(c.atual.classe)} ${brl(metaAtual)}</span>` : ''}
+      ${prox.nome !== c.atual.classe ? `<span style="color:${cor(prox.nome)}"><i></i>Meta ${esc(prox.nome)} ${brl(prox.producao)}</span>` : ''}</div>
+      <div class="scroll"><table class="tabela mensal"><thead><tr><th></th>${M.MESES_CURTOS.map((m, i) => `<th class="num">${m}${mp === i + 1 ? '*' : ''}</th>`).join('')}</tr></thead><tbody>
+        <tr><th>Bruta</th>${r.prod.map((v, m) => `<td class="num ${m >= u && m !== mp - 1 ? 'futuro' : ''}">${v === null ? '—' : fmtV.format(v)}</td>`).join('')}</tr>
+        <tr><th>Retenção</th>${r.ret.map((v, m) => `<td class="num ${m >= u && m !== mp - 1 ? 'futuro' : ''}">${pct(v)}</td>`).join('')}</tr>
+        <tr><th>Qualy</th>${r.prod.map((_, m) => { const q = M.qualyMes(r, m); return `<td class="num ${m >= u && m !== mp - 1 ? 'futuro' : ''}">${q === null ? '—' : fmtV.format(q)}</td>`; }).join('')}</tr>
+      </tbody></table></div>${mp ? `<p class="nota">* ${M.MESES[mp - 1]} parcial, até o último extrato do BI.</p>` : ''}</div>`;
+
+    // Metas por categoria
+    const linhaMeta = (cat, i) => {
+      const s1 = M.simular(r, regras, u, 'ciclo', cat.nome), s2 = M.simular(r, regras, u, 'anual', cat.nome);
+      const cel = (s, comFalta) => {
+        const extra = comFalta ? 1 : 0;
+        if (!s || s.encerrado) return `<td class="num muted" colspan="${2 + extra}">encerrado</td>`;
+        if (s.inalcancavel) return `<td class="num" colspan="${2 + extra}"><span class="tag alerta">Retenção inalcançável</span></td>`;
+        if (s.jaAtingida) return `<td class="num">${pct(s.retencaoNecessaria)}</td><td class="num"><span class="tag nac">Já atingida</span></td>${extra ? '<td></td>' : ''}`;
+        const falta = Math.max(0, s.producaoBrutaNecessaria - feito);
+        return `<td class="num">${pct(s.retencaoNecessaria)}</td><td class="num"><b>${brl(s.producaoBrutaNecessaria)}</b></td>${extra ? `<td class="num">${falta ? brl(falta) : '<span class="tag nac">Feita</span>'}</td>` : ''}`;
+      };
+      return `<tr class="${i === c.atual.indice ? 'atual' : ''}"><td>${selo(cat.nome)}</td>${cel(s1, !!mp)}${cel(s2, false)}</tr>`;
+    };
+    h += `<div class="card"><h3>Quanto falta para cada categoria</h3>
+      <p class="muted small">Média mensal necessária ${rest > 0 ? (rest === 1 ? 'no mês restante' : `nos ${rest} meses restantes`) : ''} para fechar o ciclo e o ano na categoria. A produção é a <b>bruta</b>, já considerando a retenção necessária.${cats[cats.length - 1] ? ` Top Team exige ainda conversão prestamista de ${pct(regras.conversaoMinimaTopTeam, 0)}.` : ''}</p>
+      <div class="scroll"><table class="tabela metas"><thead><tr><th>Categoria</th><th class="num">Retenção (ciclo)</th><th class="num">Bruta/mês (ciclo)</th>${mp ? `<th class="num">Falta em ${M.MESES_CURTOS[mp - 1].toLowerCase()}</th>` : ''}<th class="num">Retenção (ano)</th><th class="num">Bruta/mês (ano)</th></tr></thead>
+      <tbody>${cats.slice(1).map((cat, i) => linhaMeta(cat, i + 1)).join('')}</tbody></table></div></div>`;
+
+    // Simulador "e se"
+    if (rest > 0) {
+      const meses = []; for (let m = u + 1; m <= fimC; m++) meses.push(m);
+      const retPadrao = c.atual.mediaRetencao;
+      const retTxt = v => v === null || v === undefined ? '' : (v * 100).toFixed(2).replace('.', ',') + '%';
+      h += `<div class="card" id="simCard"><h3>Simular os meses restantes</h3>
+        <p class="muted small">Informe a produção bruta e a retenção previstas para o mês inteiro. ${mp ? `${M.MESES[mp - 1]} já vem com o produzido até agora e a retenção atual do BI.` : 'A retenção começa com a média atual do ciclo.'}</p>
+        <div class="sim-inputs">${meses.map(m => `<div class="sim-linha"><b>${M.MESES[m - 1]}</b>
+          <input type="text" inputmode="decimal" data-sim-prod="${m}" placeholder="Produção bruta (R$)" aria-label="Produção bruta de ${M.MESES[m - 1]}" value="${simulado ? (simulado.prod[m - 1] !== null ? fmtV.format(simulado.prod[m - 1]) : '') : (m === mp && r.prod[m - 1] !== null ? fmtV.format(r.prod[m - 1]) : '')}">
+          <input type="text" inputmode="decimal" data-sim-ret="${m}" aria-label="Retenção de ${M.MESES[m - 1]} (%)" value="${retTxt(simulado ? simulado.ret[m - 1] : (m === mp && r.ret[m - 1] !== null ? r.ret[m - 1] : retPadrao))}"></div>`).join('')}</div>
+        <div class="acoes-imp"><button class="btn primario" type="button" id="btnSimular">Simular</button><button class="btn" type="button" id="btnSimLimpar">Limpar</button></div>
+        <div id="simResultado"></div></div>`;
+    }
+
+    // Regularidade, viagem e veículo
+    const reg = c.regularidade;
+    const blocoReg = reg ? `<div class="card"><h3>Regularidade · ${nomeCiclo(ciclo)}</h3>
+        <p class="muted small">Mês conta quando a Produção Qualy chega a ${pct(regras.regularidadePercentualMeta, 0)} da meta da categoria vigente (${esc(r.vigente)}): ${brl(reg.meta)}.</p>
+        <div class="grande">${pct(reg.fator, 0)}</div><p class="muted small" style="margin:0">${reg.atingidos} ${reg.atingidos === 1 ? 'mês atingido' : 'meses atingidos'}${reg.restantes ? ` · pode chegar a ${pct(reg.fatorMaximo, 0)} se atingir nos meses restantes` : ''}</p>
+        <div class="reg-meses">${reg.meses.map(m => `<div class="${m.apurado ? (m.atingiu ? 'sim' : 'nao') : ''}"><b>${M.MESES_CURTOS[m.mes - 1]}</b>${m.apurado ? (m.atingiu ? 'atingiu' : 'não') : 'a apurar'}</div>`).join('')}</div></div>`
+      : `<div class="card"><h3>Regularidade</h3><p class="muted small">Sem categoria vigente com meta (Qualifying ou não informada), não há fator de regularidade a calcular.</p></div>`;
+
+    const v = c.viagem;
+    const blocoViagem = v.total !== undefined ? `<div class="card"><h3>Viagem de congraçamento</h3>
+        <div class="grande">${esc(v.destino)}</div><p class="muted small" style="margin:0">${v.pontos1} ponto(s) no 1º ciclo (${esc(v.classe1)}) + ${v.pontos2} no 2º ciclo (${esc(v.classe2)}) = <b>${v.total}</b>. Nacional a partir de ${regras.viagemNacional}, internacional a partir de ${regras.viagemInternacional}.</p>
+        <ul class="checks">
+          <li class="${v.total >= regras.viagemInternacional ? 'ok' : ''}">Para internacional: ${v.paraInternacional ? `ser <b>${esc(v.paraInternacional)}</b> ou acima no 2º ciclo` : 'não alcançável com o 1º ciclo atual'}</li>
+          <li class="${v.total >= regras.viagemNacional ? 'ok' : ''}">Para nacional: ${v.paraNacional ? `ser <b>${esc(v.paraNacional)}</b> ou acima no 2º ciclo` : 'não alcançável com o 1º ciclo atual'}</li>
+          <li class="${v.criterioVenda ? 'ok' : 'nao'}">Ao menos 1 venda em cada semestre ou vendas em 4 meses do ano (${v.mesesVendaAno} ${v.mesesVendaAno === 1 ? 'mês' : 'meses'} com venda)</li>
+          <li>Ativo no programa há 12 meses consecutivos (verificar)</li>
+          ${v.diaExtra ? '<li class="ok">Top Team nos dois ciclos: 1 dia a mais na viagem internacional</li>' : ''}
+        </ul></div>`
+      : `<div class="card"><h3>Viagem de congraçamento</h3><p class="muted small">Calculada quando o 2º ciclo estiver em andamento (soma dos pontos dos dois ciclos).</p></div>`;
+
+    const k = c.carro;
+    const blocoCarro = k ? `<div class="card"><h3>Veículo personalizado</h3>
+        <div class="grande">${k.elegivel ? esc(k.elegivel) : 'Não elegível'}</div><p class="muted small" style="margin:0">No ritmo atual. Em todos os casos é obrigatório ser exclusivo Rodobens.</p>
+        <ul class="checks">
+          <li class="${k.diamante.ok ? 'ok' : 'nao'}">Diamante: Diamante nos dois ciclos (${k.diamante.ciclos ? 'sim' : 'não'}) e Produção Qualy no ano de ${brl(k.diamante.minimo)} (${brl(k.diamante.somaAnual)} até agora), ou Platinum no 1º ciclo e Diamante no 2º${k.diamante.platinumDiamante ? ' (sim)' : ''}</li>
+          <li class="${k.platinum.ok ? 'ok' : 'nao'}">Platinum: Platinum nos dois ciclos, ou Diamante no 1º ciclo e Platinum no 2º, sendo Platinum no ano</li>
+          <li class="${k.topTeam.ok ? 'ok' : 'nao'}">Top Team: Top Team nos dois ciclos e conversão prestamista anual de ${pct(regras.conversaoMinimaTopTeam, 0)} (atual ${pct(k.topTeam.conversao)})</li>
+          <li>Exclusividade Rodobens (verificar)</li>
+        </ul></div>`
+      : `<div class="card"><h3>Veículo personalizado</h3><p class="muted small">Avaliado com os dois ciclos do ano.</p></div>`;
+
+    h += `<div class="duas">${blocoReg}${blocoViagem}</div>${blocoCarro}`;
+    $('#fichaCorpo').innerHTML = h;
+    desenharMensal(r, c, u);
+    if (simulado) mostrarSimulacao(r, simulado);
+  }
+
+  let roMensal = null;
+  function desenharMensal(r, c, u) {
+    const box = $('#figMensal'); if (!box) return;
+    const svg = box.querySelector('svg');
+    const cats = estado.regras.categorias;
+    const metas = [cats[c.atual.indice], cats[Math.min(c.atual.indice + 1, cats.length - 1)]].filter((x, i, a) => x.producao > 0 && a.indexOf(x) === i);
+    const qs = r.prod.map((_, m) => M.qualyMes(r, m) || 0);
+    const mpD = parcial();
+    const draw = () => {
+      const W = box.clientWidth, H = box.clientHeight; if (!W) return;
+      const pl = W < 520 ? 44 : 64, pb = 24, pt = 10;
+      const max = Math.max(1, ...qs, ...metas.map(m => m.producao)) * 1.08;
+      const y = v => pt + (H - pt - pb) * (1 - v / max);
+      const bw = (W - pl) / 12;
+      const fmtC = v => v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : v >= 1e3 ? Math.round(v / 1e3) + ' mil' : String(Math.round(v));
+      let s = '';
+      for (let i = 0; i <= 4; i++) { const v = max / 1.08 * i / 4, yy = y(v); s += `<line x1="${pl}" x2="${W}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${pl - 8}" y="${yy + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmtC(v)}</text>`; }
+      qs.forEach((q, m) => {
+        const x = pl + m * bw + bw * 0.18, w = bw * 0.64, yy = y(q);
+        const fut = m >= u && m !== mpD - 1;
+        if (m === mpD - 1) { s += `<rect x="${x}" y="${yy}" width="${w}" height="${Math.max(0, y(0) - yy)}" rx="3" fill="var(--green-2)" opacity=".3" stroke="var(--green-2)" stroke-dasharray="4 3"><title>${M.MESES[m]} (parcial): ${brl(q)}</title></rect>`; }
+        else s += fut ? `<rect x="${x}" y="${y(0) - 2}" width="${w}" height="2" fill="var(--line)"/>` : `<rect x="${x}" y="${yy}" width="${w}" height="${Math.max(0, y(0) - yy)}" rx="3" fill="var(--green-2)" opacity="${m < 6 ? 0.55 : 1}"><title>${M.MESES[m]}: ${brl(q)}</title></rect>`;
+        s += `<text x="${x + w / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${W < 420 ? M.MESES_CURTOS[m][0] : M.MESES_CURTOS[m]}</text>`;
+      });
+      metas.forEach(mt => { const yy = y(mt.producao); s += `<line x1="${pl}" x2="${W}" y1="${yy}" y2="${yy}" stroke="${cor(mt.nome)}" stroke-width="2" stroke-dasharray="6 4"/>`; });
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.innerHTML = s;
+    };
+    if (roMensal) roMensal.disconnect();
+    roMensal = new ResizeObserver(draw); roMensal.observe(box);
+  }
+
+  function lerSimulacao(r) {
+    const sim = clone(r);
+    document.querySelectorAll('[data-sim-prod]').forEach(inp => { const m = +inp.dataset.simProd; sim.prod[m - 1] = I.numero(inp.value); });
+    document.querySelectorAll('[data-sim-ret]').forEach(inp => {
+      const m = +inp.dataset.simRet; let v = I.numero(inp.value);
+      if (v !== null && v > 1.5) v = v / 100;
+      sim.ret[m - 1] = v;
+      if (sim.prod[m - 1] === null) sim.ret[m - 1] = null;
+    });
+    return sim;
+  }
+
+  function mostrarSimulacao(r, sim) {
+    const u = ultimo(), fimC = u <= 6 ? 6 : 12;
+    const algum = sim.prod.some((v, m) => m >= u && m < fimC && v !== null);
+    const alvo = $('#simResultado'); if (!alvo) return;
+    if (!algum) { alvo.innerHTML = '<p class="nota">Preencha a produção de ao menos um mês.</p>'; return; }
+    const cs = M.calcular(sim, estado.regras, fimC);
+    const atual = estado.calc.get(r.id) || M.calcular(r, estado.regras, u);
+    const per = cs.cicloAtual === 2 ? cs.c2 : cs.c1;
+    const it = (t, v) => `<div><span>${t}</span><b>${v}</b></div>`;
+    alvo.innerHTML = `<div class="sim-res">
+      ${it('Ciclo fecharia em', selo(per.classe) + (per.indice !== atual.atual.indice ? (per.indice > atual.atual.indice ? ' <span class="seta sobe">▲</span>' : ' <span class="seta cai">▼</span>') : ''))}
+      ${it('Qualy média do ciclo', brl(per.mediaQualy))}
+      ${it('Retenção média do ciclo', pct(per.mediaRetencao))}
+      ${fimC === 12 ? it('Ano fecharia em', selo(cs.anual.classe)) : ''}
+      ${cs.viagem.destino ? it('Viagem', esc(cs.viagem.destino) + ` (${cs.viagem.total} pts)`) : ''}
+      ${cs.carro ? it('Veículo', cs.carro.elegivel ? esc(cs.carro.elegivel) : 'Não elegível') : ''}
+      ${cs.regularidade ? it('Regularidade', pct(cs.regularidade.fator, 0)) : ''}
+    </div>${per.travaTopTeam ? '<p class="nota alerta">Top Team travado pela conversão prestamista: fica Platinum.</p>' : ''}`;
+  }
+
+  /* ---------- Exportação ---------- */
+  function linhaExport(r) {
+    const c = estado.calc.get(r.id), p = proximoNivel(r, c);
+    return {
+      'Código': r.id, 'Comissionado': r.nome, 'Cód. PV': r.pvCod, 'Ponto de venda': r.pvNome, 'Bandeira': r.bandeira, 'GN': r.gn, 'RC': r.rc, 'Canal': r.canal,
+      'Vigente': r.vigente, 'Ciclo atual': c.atual.classe, 'Movimento': ({ sobe: 'Sobe', cai: 'Cai', mantem: 'Mantém' })[movimento(c)] || '',
+      'Qualy média ciclo': c.atual.mediaQualy === null ? '' : c.atual.mediaQualy, 'Retenção média ciclo': c.atual.mediaRetencao,
+      'Anual': c.anual.classe, 'Qualy média anual': c.anual.mediaQualy === null ? '' : c.anual.mediaQualy, 'Retenção média anual': c.anual.mediaRetencao,
+      'Próximo nível': p.alvo || '', 'Produção bruta/mês necessária': p.s ? p.s.producaoBrutaNecessaria : p.texto, 'Retenção necessária': p.s ? p.s.retencaoNecessaria : '',
+      ...(parcial() ? { ['Produção ' + M.MESES_CURTOS[parcial() - 1] + ' (parcial)']: r.prod[parcial() - 1] ?? '', ['Retenção ' + M.MESES_CURTOS[parcial() - 1] + ' (atual)']: r.ret[parcial() - 1] ?? '', 'Falta no mês p/ próximo nível': p.falta ?? '' } : {}),
+      'Regularidade': c.regularidade ? c.regularidade.fator : '', 'Pontos viagem': c.viagem.total ?? '', 'Viagem': c.viagem.destino || '', 'Veículo': c.carro ? (c.carro.elegivel || 'Não elegível') : ''
+    };
+  }
+
+  function exportar(agrupar) {
+    if (!window.XLSX) { alertaMsg('A biblioteca de planilhas não carregou. Verifique a conexão e recarregue a página.'); return; }
+    const lista = estado.filtrados;
+    if (!lista.length) return;
+    const wb = XLSX.utils.book_new();
+    const fmtPct = ws => { const rg = XLSX.utils.decode_range(ws['!ref']); const cab = []; for (let C = rg.s.c; C <= rg.e.c; C++) cab.push((ws[XLSX.utils.encode_cell({ r: 0, c: C })] || {}).v); cab.forEach((h, C) => { if (/Qualy média|Produção|Falta/.test(h)) for (let R = 1; R <= rg.e.r; R++) { const cell = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (cell && typeof cell.v === 'number') cell.z = '#,##0.00'; } if (/Retenção|Regularidade/.test(h)) for (let R = 1; R <= rg.e.r; R++) { const cell = ws[XLSX.utils.encode_cell({ r: R, c: C })]; if (cell && typeof cell.v === 'number') cell.z = '0.00%'; } }); ws['!cols'] = cab.map(h => ({ wch: Math.max(10, Math.min(40, String(h).length + 2)) })); return ws; };
+    if (!agrupar) XLSX.utils.book_append_sheet(wb, fmtPct(XLSX.utils.json_to_sheet(lista.map(linhaExport))), 'Comissionados');
+    else {
+      const grupos = new Map();
+      for (const r of lista) { const k = r[agrupar] || '(sem ' + (agrupar === 'gn' ? 'GN' : 'canal') + ')'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); }
+      const usados = new Set();
+      for (const [k, rs] of grupos) {
+        let nome = String(k).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Grupo';
+        let n = 2; while (usados.has(nome)) nome = nome.slice(0, 28) + ' ' + n++;
+        usados.add(nome);
+        XLSX.utils.book_append_sheet(wb, fmtPct(XLSX.utils.json_to_sheet(rs.map(linhaExport))), nome);
+      }
+    }
+    const sufixo = agrupar === 'gn' ? '-por-GN' : agrupar === 'canal' ? '-por-Canal' : '';
+    XLSX.writeFile(wb, `Qualy-${estado.regras.ano}-${M.MESES_CURTOS[ultimo() - 1]}${sufixo}.xlsx`);
+  }
+
+  function baixarModelo() {
+    if (!window.XLSX) { alertaMsg('A biblioteca de planilhas não carregou. Verifique a conexão e recarregue a página.'); return; }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([I.COLUNAS_MODELO]), 'Importacao');
+    const instr = [
+      ['Coluna', 'Como preencher'],
+      ['CD_Comissionado', 'Código do comissionado (obrigatório, uma linha por comissionado)'],
+      ['Classificacao_Vigente', 'Qualifying, Bronze, Prata, Ouro, Diamante, Platinum ou Top Team'],
+      ['Producao_01 a Producao_12', 'Produção bruta do mês em R$ (deixe vazio os meses ainda não apurados)'],
+      ['Retencao_01 a Retencao_12', 'Índice de retenção do mês (0,79 ou 79%)'],
+      ['Conversao_Prestamista_*', 'Conversão de cobertura prestamista (0,60 ou 60%)']
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(instr), 'Instrucoes');
+    XLSX.writeFile(wb, 'Modelo-importacao-Qualy.xlsx');
+  }
+
+  /* ---------- Importação ---------- */
+  const msg = (el, t, tipo) => { el.textContent = t; el.className = 'msg ' + (tipo || ''); };
+  const alertaMsg = t => msg($('#impMsg'), t, 'erro');
+
+  async function lerAbas(arq) {
+    const buf = await arq.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+    const abas = {};
+    for (const n of wb.SheetNames) abas[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null, blankrows: true });
+    return abas;
+  }
+
+  async function lerArquivos(lista) {
+    const arquivos = Array.from(lista || []);
+    if (!arquivos.length) return;
+    $('#impDiff').hidden = true;
+    msg($('#impMsg'), arquivos.length > 1 ? `Lendo ${arquivos.length} planilhas…` : 'Lendo planilha…');
+    if (!window.XLSX) { alertaMsg('A biblioteca de planilhas não carregou. Verifique a conexão e recarregue a página.'); return; }
+    const bi = { producao: null, retencao: null, arquivos: [] };
+    let base = null, falhas = [];
+    for (const arq of arquivos) {
+      try {
+        const abas = await lerAbas(arq);
+        const x = I.interpretarBI(abas);
+        if (x) { bi[x.tipo] = x; x.arquivo = arq.name; bi.arquivos.push(arq.name); continue; }
+        const res = I.interpretar(abas);
+        if (res.erro) falhas.push(arq.name); else if (!base) { res.arquivo = arq.name; base = res; }
+      } catch (e) { falhas.push(arq.name); }
+    }
+    if (bi.producao || bi.retencao) { estado.pendente = Object.assign({ tipo: 'bi' }, bi); mostrarPreviaBI(estado.pendente); }
+    else if (base) { estado.pendente = base; mostrarPrevia(base); }
+    else { $('#previa').hidden = true; alertaMsg('Não reconheci o arquivo. Envie os extratos de Produção/Retenção do BI, a planilha do simulador (aba Tabela Resumo) ou o modelo de importação.'); return; }
+    msg($('#impMsg'), falhas.length ? `Ignorado(s), formato não reconhecido: ${falhas.join(', ')}` : '', falhas.length ? 'erro' : '');
+  }
+
+  // Aplica os extratos do BI sobre uma cópia da base e devolve o resultado com as diferenças
+  function aplicarBI(pend, gnFiltro, mes) {
+    const ano = estado.regras.ano;
+    const regs = clone(estado.base.registros);
+    const porId = new Map(regs.map(r => [r.id, r]));
+    const cad = new Map();
+    for (const x of [pend.retencao, pend.producao]) if (x) for (const [id, c] of x.cadastro) cad.set(id, Object.assign({}, cad.get(id), c));
+    const dentro = c => !gnFiltro || (c && c.gn === gnFiltro);
+    const gnsArquivo = new Set(Array.from(cad.values()).map(c => c.gn).filter(Boolean));
+    const novos = [];
+    for (const [id, c] of cad) {
+      if (!dentro(c)) continue;
+      if (!porId.has(id)) {
+        const r = Object.assign({ pvCod: '', pvNome: '', bandeira: '', rc: '', area: '', canal: '', vigente: '' }, c, { prod: Array(12).fill(null), ret: Array(12).fill(null), conv1: null, conv2: null, convA: null });
+        regs.push(r); porId.set(id, r); novos.push(id);
+      } else {
+        const r = porId.get(id);
+        for (const k of ['nome', 'pvCod', 'pvNome', 'bandeira', 'rc', 'area', 'canal']) if (!r[k] && c[k]) r[k] = c[k];
+      }
+    }
+    // Comissionados da base cobertos pelos extratos: mesmo GN do arquivo (e do filtro escolhido)
+    const coberto = r => gnsArquivo.has(r.gn) && (!gnFiltro || r.gn === gnFiltro);
+    const antes = new Map(), mudancas = [];
+    for (const r of regs) if (coberto(r)) antes.set(r.id, { p: r.prod[mes - 1], t: r.ret[mes - 1] });
+    if (pend.producao) {
+      for (const r of regs) {
+        if (!coberto(r)) continue;
+        r.prod[mes - 1] = pend.producao.soma.get(r.id + '|' + ano + '|' + mes) || 0;
+      }
+    }
+    if (pend.retencao) {
+      for (const r of regs) {
+        if (!coberto(r)) continue;
+        const ix = pend.retencao.indice.get(r.id);
+        r.ret[mes - 1] = ix === undefined ? 1 : ix;
+      }
+    }
+    for (const r of regs) {
+      const a = antes.get(r.id); if (!a) continue;
+      const p = r.prod[mes - 1], t = r.ret[mes - 1];
+      if (a.p !== p || (a.t !== t && !(a.t !== null && t !== null && Math.abs(a.t - t) < 1e-9))) mudancas.push({ id: r.id, nome: r.nome, pAntes: a.p, p, tAntes: a.t, t, novo: novos.includes(r.id) });
+    }
+    mudancas.sort((x, y) => ((y.p || 0) - (y.pAntes || 0)) - ((x.p || 0) - (x.pAntes || 0)));
+    return { regs, novos, mudancas, cobertos: antes.size };
+  }
+
+  function mostrarPreviaBI(pend) {
+    const ano = estado.regras.ano;
+    const mesesProd = pend.producao ? pend.producao.meses : [];
+    const mesSug = pend.producao && pend.producao.anos.includes(ano) && mesesProd.length ? Math.max(...mesesProd) : (new Date().getFullYear() === ano ? new Date().getMonth() + 1 : (estado.base.mesParcial || 12));
+    const cad = new Map();
+    for (const x of [pend.retencao, pend.producao]) if (x) for (const [id, c] of x.cadastro) cad.set(id, c);
+    const gns = Array.from(new Set(Array.from(cad.values()).map(c => c.gn).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    $('#impGn').innerHTML = '<option value="">Todos os GNs do extrato</option>' + gns.map(g => `<option>${esc(g)}</option>`).join('');
+    $('#impGn').value = gns.includes(estado.prefs.gn) ? estado.prefs.gn : (gns.length === 1 ? gns[0] : '');
+    $('#impMes').innerHTML = M.MESES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+    $('#impMes').value = String(mesSug);
+    $('#impModo').hidden = true; $('#impUltimoLinha').hidden = true; $('#impMesLinha').hidden = false;
+    $('#previaTitulo').textContent = `Extratos do BI · ${pend.arquivos.join(' + ')}`;
+    const fatos = [
+      ['Produção', pend.producao ? `${fmtN.format(pend.producao.linhas)} cotas` : 'não enviado'],
+      ['Retenção', pend.retencao ? `${fmtN.format(pend.retencao.linhas)} cotas na janela` : 'não enviado'],
+      ['Comissionados no extrato', fmtN.format(cad.size)]
+    ];
+    if (pend.producao && pend.producao.meses.length > 1) fatos.push(['Meses na produção', pend.producao.meses.map(m => M.MESES_CURTOS[m - 1]).join(', ')]);
+    $('#previaFatos').innerHTML = fatos.map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('');
+    const avisos = [];
+    if (!pend.producao) avisos.push('Só a retenção foi enviada: a produção do mês fica como está.');
+    if (!pend.retencao) avisos.push('Só a produção foi enviada: a retenção do mês fica como está.');
+    if (pend.producao && pend.producao.semData) avisos.push(`${pend.producao.semData} linha(s) de produção sem data de contabilização foram ignoradas.`);
+    if (pend.producao && !pend.producao.anos.includes(ano)) avisos.push(`A produção não tem lançamentos de ${ano}, ano configurado em Regras.`);
+    $('#previaAvisos').innerHTML = avisos.length ? `<div class="avisos"><ul>${avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : '';
+    const atualizarTabela = () => {
+      const r = aplicarBI(pend, $('#impGn').value, +$('#impMes').value);
+      const m = +$('#impMes').value;
+      $('#previaTabela').innerHTML = `<caption class="muted small" style="text-align:left;padding-bottom:6px">${r.cobertos} comissionados atualizados em ${M.MESES[m - 1].toLowerCase()}${r.novos.length ? ` · ${r.novos.length} novo(s) na base` : ''} · ${r.mudancas.length} com alteração</caption>
+        <thead><tr><th>Comissionado</th><th class="num">Produção ${M.MESES_CURTOS[m - 1]}</th><th class="num">Retenção ${M.MESES_CURTOS[m - 1]}</th></tr></thead><tbody>` +
+        (r.mudancas.slice(0, 12).map(x => `<tr><td>${esc(x.nome || x.id)}${x.novo ? ' <span class="tag nac">novo</span>' : ''}</td><td class="num">${brl(x.p)}</td><td class="num">${pct(x.t)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhuma alteração em relação à base.</td></tr>') + '</tbody>';
+    };
+    $('#impGn').onchange = atualizarTabela; $('#impMes').onchange = atualizarTabela;
+    atualizarTabela();
+    $('#previa').hidden = false;
+  }
+
+  async function confirmarBI(pend) {
+    const gn = $('#impGn').value, mes = +$('#impMes').value;
+    const r = aplicarBI(pend, gn, mes);
+    const agora = new Date();
+    estado.base = Object.assign({}, estado.base, { registros: r.regs, arquivo: pend.arquivos.join(' + '), importadoEm: agora.toISOString(), mesParcial: mes, atualizadoBI: agora.toISOString() });
+    estado.prefs.gn = gn;
+    estado.historico.unshift({ quando: agora.toISOString(), arquivo: pend.arquivos.join(' + '), linhas: r.cobertos, modo: 'bi', total: r.regs.length, gn, mes });
+    estado.historico = estado.historico.slice(0, 30);
+    await Promise.all([A.gravar('base', estado.base), A.gravar('historico', estado.historico), A.gravar('prefs', estado.prefs)]);
+    estado.pendente = null; $('#previa').hidden = true; $('#arquivo').value = '';
+    recalcular(); renderHistorico();
+    msg($('#impMsg'), `Mês de ${M.MESES[mes - 1].toLowerCase()} atualizado: ${fmtN.format(r.cobertos)} comissionados${r.novos.length ? `, ${r.novos.length} novo(s)` : ''}.`, 'ok');
+    mostrarDiff(r, mes);
+  }
+
+  function mostrarDiff(r, mes) {
+    const el = $('#impDiff');
+    if (!r.mudancas.length) { el.hidden = true; return; }
+    const d = (a, b) => { const x = (b || 0) - (a || 0); return x ? `<span class="seta ${x > 0 ? 'sobe' : 'cai'}">${x > 0 ? '+' : '−'}${brl(Math.abs(x))}</span>` : ''; };
+    const dt = (a, b) => (a === null || a === undefined || b === null || Math.abs(a - b) < 1e-9) ? '' : `<span class="seta ${b > a ? 'sobe' : 'cai'}">${b > a ? '▲' : '▼'} ${pct(Math.abs(b - a))}</span>`;
+    el.innerHTML = `<h3>O que mudou em ${M.MESES[mes - 1].toLowerCase()}</h3><div class="scroll"><table class="tabela mini">
+      <thead><tr><th>Comissionado</th><th class="num">Produção antes</th><th class="num">Produção agora</th><th class="num">Retenção antes</th><th class="num">Retenção agora</th></tr></thead><tbody>` +
+      r.mudancas.map(x => `<tr><td>${esc(x.nome || x.id)}${x.novo ? ' <span class="tag nac">novo</span>' : ''}</td><td class="num">${brl(x.pAntes)}</td><td class="num">${brl(x.p)} ${d(x.pAntes, x.p)}</td><td class="num">${pct(x.tAntes)}</td><td class="num">${pct(x.t)} ${dt(x.tAntes, x.t)}</td></tr>`).join('') + '</tbody></table></div>';
+    el.hidden = false;
+  }
+
+  function mostrarPrevia(res) {
+    $('#impModo').hidden = false; $('#impUltimoLinha').hidden = false; $('#impMesLinha').hidden = true;
+    $('#impGn').onchange = null;
+    const ultDados = M.ultimoMesBase(res.registros);
+    const sugerido = res.ultimoMes || ultDados;
+    const cont = {}; res.registros.forEach(r => { const k = r.vigente || '(vazio)'; cont[k] = (cont[k] || 0) + 1; });
+    $('#previaTitulo').textContent = `Pré-visualização · ${res.arquivo}`;
+    $('#previaFatos').innerHTML = [
+      ['Formato', res.formato], ['Aba', res.aba], ['Comissionados', fmtN.format(res.registros.length)],
+      ['Meses com dados', `até ${M.MESES[ultDados - 1]}`], ['GNs', new Set(res.registros.map(r => r.gn).filter(Boolean)).size]
+    ].map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('');
+    $('#previaAvisos').innerHTML = res.avisos.length ? `<div class="avisos"><b>${res.avisos.length} aviso(s)</b><ul>${res.avisos.slice(0, 50).map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : '';
+    const amostra = res.registros.slice(0, 5);
+    $('#previaTabela').innerHTML = `<thead><tr><th>Código</th><th>Comissionado</th><th>GN</th><th>Vigente</th><th class="num">Produção ${M.MESES_CURTOS[ultDados - 1]}</th><th class="num">Retenção ${M.MESES_CURTOS[ultDados - 1]}</th></tr></thead><tbody>` +
+      amostra.map(r => `<tr><td>${esc(r.id)}</td><td>${esc(r.nome)}</td><td>${esc(r.gn)}</td><td>${selo(r.vigente)}</td><td class="num">${brl(r.prod[ultDados - 1])}</td><td class="num">${pct(r.ret[ultDados - 1])}</td></tr>`).join('') + '</tbody>';
+    const gns = Array.from(new Set(res.registros.map(r => r.gn).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    $('#impGn').innerHTML = '<option value="">Todos os GNs</option>' + gns.map(g => `<option>${esc(g)}</option>`).join('');
+    $('#impGn').value = gns.includes(estado.prefs.gn) ? estado.prefs.gn : '';
+    $('#impUltimo').innerHTML = `<option value="auto">Automático (último mês com dados: ${M.MESES[ultDados - 1]})</option>` + M.MESES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+    $('#impUltimo').value = res.ultimoMes && res.ultimoMes !== ultDados ? String(res.ultimoMes) : 'auto';
+    $('#previa').hidden = false;
+  }
+
+  async function confirmarImportacao() {
+    const res = estado.pendente; if (!res) return;
+    if (res.tipo === 'bi') return confirmarBI(res);
+    const modo = document.querySelector('input[name=modo]:checked').value;
+    const gn = $('#impGn').value;
+    const novos = gn ? res.registros.filter(r => r.gn === gn) : res.registros;
+    estado.prefs.gn = gn;
+    let regs;
+    if (modo === 'substituir') regs = novos;
+    else {
+      const mapa = new Map(estado.base.registros.map(r => [r.id, r]));
+      novos.forEach(r => mapa.set(r.id, r));
+      regs = Array.from(mapa.values());
+    }
+    const agora = new Date();
+    estado.base = { registros: regs, arquivo: res.arquivo, importadoEm: agora.toISOString(), mesParcial: modo === 'substituir' ? null : (estado.base.mesParcial || null), atualizadoBI: modo === 'substituir' ? null : (estado.base.atualizadoBI || null) };
+    const ult = $('#impUltimo').value;
+    estado.regras.ultimoMes = ult === 'auto' ? null : Number(ult);
+    estado.historico.unshift({ quando: agora.toISOString(), arquivo: res.arquivo, linhas: novos.length, modo, total: regs.length, gn });
+    estado.historico = estado.historico.slice(0, 30);
+    await Promise.all([A.gravar('base', estado.base), A.gravar('regras', estado.regras), A.gravar('historico', estado.historico), A.gravar('prefs', estado.prefs)]);
+    estado.pendente = null; $('#previa').hidden = true; $('#arquivo').value = '';
+    recalcular(); renderHistorico();
+    msg($('#impMsg'), `Base atualizada: ${fmtN.format(regs.length)} comissionados.`, 'ok');
+  }
+
+  function renderHistorico() {
+    const el = $('#historico');
+    el.innerHTML = estado.historico.length ? estado.historico.map(h => `<li>${esc(h.arquivo)}<span>${new Date(h.quando).toLocaleString('pt-BR')} · ${fmtN.format(h.linhas)} ${h.modo === 'bi' ? 'comissionados' : 'linhas'}${h.gn ? ' (GN ' + esc(h.gn) + ')' : ''} · ${h.modo === 'bi' ? 'extrato do BI, ' + esc(M.MESES[(h.mes || 1) - 1].toLowerCase()) : h.modo === 'substituir' ? 'substituiu a base' : 'atualizou a base'} · total ${fmtN.format(h.total)}</span></li>`).join('')
+      : '<li class="muted" style="border:0;padding:0">Nenhuma importação ainda.</li>';
+  }
+
+  /* ---------- Regras ---------- */
+  function renderRegras() {
+    const R = estado.regras;
+    $('#tabRegras').innerHTML = `<thead><tr><th>Categoria</th><th class="num">Produção Qualy média (R$)</th><th class="num">Retenção média (%)</th><th class="num">Pontos viagem</th><th class="num">Meta regularidade</th></tr></thead><tbody>` +
+      R.categorias.map((c, i) => `<tr><td>${selo(c.nome)}</td>
+        <td><input type="text" inputmode="numeric" data-cat="${i}" data-campo="producao" value="${fmtN.format(c.producao)}" ${i === 0 ? 'disabled' : ''} aria-label="Produção ${esc(c.nome)}"></td>
+        <td><input type="text" inputmode="decimal" data-cat="${i}" data-campo="retencao" value="${(c.retencao * 100).toLocaleString('pt-BR')}" ${i === 0 ? 'disabled' : ''} aria-label="Retenção ${esc(c.nome)}"></td>
+        <td><input type="text" inputmode="numeric" data-cat="${i}" data-campo="pontos" value="${c.pontos}" aria-label="Pontos ${esc(c.nome)}"></td>
+        <td class="num muted">${i ? brl(c.producao * R.regularidadePercentualMeta) : '—'}</td></tr>`).join('') + '</tbody>';
+    const p = (id, rot, val) => `<label>${rot}<input type="text" inputmode="decimal" id="${id}" value="${val}"></label>`;
+    $('#params').innerHTML =
+      `<label>Ano do programa<input type="text" inputmode="numeric" id="pAno" value="${R.ano}"></label>
+       <label>Último mês apurado<select id="pUltimo"><option value="auto">Automático</option>${M.MESES.map((m, i) => `<option value="${i + 1}" ${R.ultimoMes === i + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>` +
+      p('pConv', 'Conversão prestamista mínima Top Team (%)', (R.conversaoMinimaTopTeam * 100).toLocaleString('pt-BR')) +
+      p('pNac', 'Pontos mínimos viagem nacional', R.viagemNacional) +
+      p('pInt', 'Pontos mínimos viagem internacional', R.viagemInternacional) +
+      p('pCarro', 'Produção Qualy anual mínima: veículo Diamante (R$)', fmtN.format(R.carroDiamanteProducaoAnual)) +
+      p('pReg', 'Regularidade: % da meta vigente no mês', (R.regularidadePercentualMeta * 100).toLocaleString('pt-BR'));
+    if (!R.ultimoMes) $('#pUltimo').value = 'auto';
+    $('#tabRegularidade').innerHTML = `<thead><tr><th>Meses com produção mínima</th><th class="num">Fator (%)</th></tr></thead><tbody>` +
+      [6, 5, 4, 3, 2, 1, 0].map(n => `<tr><td>${n} ${n === 1 ? 'mês' : 'meses'}</td><td><input type="text" inputmode="decimal" data-reg="${n}" value="${(R.fatorRegularidade[n] * 100).toLocaleString('pt-BR')}" aria-label="Fator para ${n} meses"></td></tr>`).join('') + '</tbody>';
+  }
+
+  async function salvarRegras() {
+    const R = clone(estado.regras);
+    const n = v => I.numero(v);
+    let erro = '';
+    document.querySelectorAll('[data-cat]').forEach(inp => {
+      const i = +inp.dataset.cat, campo = inp.dataset.campo; let v = n(inp.value);
+      if (v === null) { erro = 'Preencha todos os valores da tabela.'; return; }
+      if (campo === 'retencao') v = v > 1.5 ? v / 100 : v;
+      R.categorias[i][campo] = v;
+    });
+    for (let i = 2; i < R.categorias.length; i++) if (R.categorias[i].producao < R.categorias[i - 1].producao || R.categorias[i].retencao < R.categorias[i - 1].retencao) erro = 'As faixas precisam ser crescentes de Bronze até Top Team.';
+    const frac = v => { const x = n(v); return x === null ? null : (x > 1.5 ? x / 100 : x); };
+    R.ano = n($('#pAno').value) || R.ano;
+    R.ultimoMes = $('#pUltimo').value === 'auto' ? null : +$('#pUltimo').value;
+    R.conversaoMinimaTopTeam = frac($('#pConv').value) ?? R.conversaoMinimaTopTeam;
+    R.viagemNacional = n($('#pNac').value) ?? R.viagemNacional;
+    R.viagemInternacional = n($('#pInt').value) ?? R.viagemInternacional;
+    R.carroDiamanteProducaoAnual = n($('#pCarro').value) ?? R.carroDiamanteProducaoAnual;
+    R.regularidadePercentualMeta = frac($('#pReg').value) ?? R.regularidadePercentualMeta;
+    document.querySelectorAll('[data-reg]').forEach(inp => { const x = frac(inp.value); if (x !== null) R.fatorRegularidade[+inp.dataset.reg] = x; });
+    if (erro) { msg($('#regrasMsg'), erro, 'erro'); return; }
+    estado.regras = R;
+    await A.gravar('regras', R);
+    recalcular(); renderRegras();
+    msg($('#regrasMsg'), 'Regras salvas. Todos os cálculos foram atualizados.', 'ok');
+  }
+
+  /* ---------- Cópia de segurança ---------- */
+  function baixarJSON(obj, nome) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(obj)], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  async function restaurar(arq) {
+    try {
+      const d = JSON.parse(await arq.text());
+      if (!d.base || !Array.isArray(d.base.registros)) throw new Error();
+      estado.base = d.base; if (d.regras) estado.regras = Object.assign(clone(M.REGRAS_PADRAO), d.regras); if (Array.isArray(d.historico)) estado.historico = d.historico;
+      await Promise.all([A.gravar('base', estado.base), A.gravar('regras', estado.regras), A.gravar('historico', estado.historico)]);
+      recalcular(); renderHistorico();
+      msg($('#impMsg'), `Cópia restaurada: ${fmtN.format(estado.base.registros.length)} comissionados.`, 'ok');
+    } catch (e) { alertaMsg('Arquivo de cópia inválido.'); }
+  }
+
+  /* ---------- Eventos ---------- */
+  ['#fBusca', '#fGn', '#fBandeira', '#fCanal', '#fClasse', '#fMov'].forEach(s => $(s).addEventListener(s === '#fBusca' ? 'input' : 'change', () => { estado.limite = 100; renderPainel(); }));
+  $('#btnLimpar').addEventListener('click', () => { ['#fBusca', '#fGn', '#fBandeira', '#fCanal', '#fClasse', '#fMov'].forEach(s => { $(s).value = ''; }); estado.limite = 100; renderPainel(); });
+  $('#distrib').addEventListener('click', e => { const b = e.target.closest('button[data-classe]'); if (!b) return; $('#fClasse').value = $('#fClasse').value === b.dataset.classe ? '' : b.dataset.classe; renderPainel(); });
+  $('#cabecalho').addEventListener('click', e => { const th = e.target.closest('th[data-ord]'); if (!th) return; const c = th.dataset.ord; estado.ordem = { campo: c, dir: estado.ordem.campo === c ? -estado.ordem.dir : (['nome', 'bandeira', 'id'].includes(c) ? 1 : -1) }; renderPainel(); });
+  $('#corpo').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrirFicha(tr.dataset.id); });
+  $('#corpo').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('tr[data-id]'); if (tr) abrirFicha(tr.dataset.id); } });
+  $('#btnMais').addEventListener('click', () => { estado.limite += 200; renderPainel(); });
+  $('#btnExpLista').addEventListener('click', () => exportar(null));
+  $('#btnExpGn').addEventListener('click', () => exportar('gn'));
+  $('#btnExpCanal').addEventListener('click', () => exportar('canal'));
+
+  $('#fichaFechar').addEventListener('click', fecharFicha);
+  $('#fichaFundo').addEventListener('click', fecharFicha);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ficha').hidden) fecharFicha(); });
+  $('#kpis').addEventListener('click', e => { const b = e.target.closest('[data-lista]'); if (b) abrirLista(b.dataset.lista); });
+  $('#fichaVoltar').addEventListener('click', () => { const t = estado.listaAberta; if (t) { $('#fichaVoltar').hidden = true; abrirLista(t); } });
+  $('#fichaCorpo').addEventListener('click', e => {
+    const ver = e.target.closest('[data-ver]'); if (ver) { abrirFicha(ver.dataset.ver); return; }
+    const r = estado.base.registros.find(x => x.id === estado.fichaId); if (!r) return;
+    if (e.target.id === 'btnSimular') mostrarSimulacao(r, lerSimulacao(r));
+    if (e.target.id === 'btnSimLimpar') renderFicha(r, null);
+  });
+  $('#fichaCorpo').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-sim-prod],[data-sim-ret]')) { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) mostrarSimulacao(r, lerSimulacao(r)); } });
+
+  const zona = $('#soltar');
+  ['dragenter', 'dragover'].forEach(ev => zona.addEventListener(ev, e => { e.preventDefault(); zona.classList.add('sobre'); }));
+  ['dragleave', 'drop'].forEach(ev => zona.addEventListener(ev, e => { e.preventDefault(); zona.classList.remove('sobre'); }));
+  zona.addEventListener('drop', e => lerArquivos(e.dataTransfer.files));
+  $('#arquivo').addEventListener('change', e => lerArquivos(e.target.files));
+  $('#btnConfirmar').addEventListener('click', confirmarImportacao);
+  $('#btnCancelar').addEventListener('click', () => { estado.pendente = null; $('#previa').hidden = true; $('#arquivo').value = ''; });
+  $('#btnModelo').addEventListener('click', baixarModelo);
+  $('#btnBackup').addEventListener('click', () => baixarJSON({ versao: 1, base: estado.base, regras: estado.regras, historico: estado.historico }, `copia-simulador-qualy-${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.json`));
+  $('#restaurar').addEventListener('change', e => { const f = e.target.files[0]; if (f) restaurar(f); e.target.value = ''; });
+  let confirmaApagar = false;
+  $('#btnApagar').addEventListener('click', async () => {
+    if (!confirmaApagar) { confirmaApagar = true; $('#btnApagar').textContent = 'Clique de novo para apagar'; setTimeout(() => { confirmaApagar = false; $('#btnApagar').textContent = 'Apagar base'; }, 4000); return; }
+    confirmaApagar = false; $('#btnApagar').textContent = 'Apagar base';
+    estado.base = { registros: [], arquivo: null, importadoEm: null }; estado.historico = [];
+    await Promise.all([A.gravar('base', null), A.gravar('historico', null)]);
+    recalcular(); renderHistorico(); msg($('#impMsg'), 'Base apagada deste navegador.', 'ok');
+  });
+  $('#btnSalvarRegras').addEventListener('click', salvarRegras);
+  $('#btnPadrao').addEventListener('click', () => { const u = estado.regras.ultimoMes; estado.regras = clone(M.REGRAS_PADRAO); estado.regras.ultimoMes = u; renderRegras(); msg($('#regrasMsg'), 'Valores padrão carregados. Clique em Salvar regras para aplicar.'); });
+
+  carregar();
+}

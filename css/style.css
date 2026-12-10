@@ -1,0 +1,72 @@
+/*
+  VOICE: ferramenta de trabalho comercial, direta e legível
+  IDEA: quadro de classificação de campanha, como um ranking impresso de metas
+  PICTURE: barra de distribuição por categoria e régua mensal de produção na ficha
+  COLOUR and TYPE: verde Rodobens profundo, verde vivo e laranja como acento; Hanken Grotesk
+  LAYOUT: faixa superior com navegação, painel com filtros e tabela, ficha lateral
+*/
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f7f5, #0f1512);
+  --card: light-dark(#ffffff, #17201b);
+  --ink: light-dark(#14201a, #e8eee9);
+  --muted: light-dark(#5d6b63, #9aa9a0);
+  --line: light-dark(#e1e6e2, #26322b);
+  --green: #0b3b2a;
+  --green-2: light-dark(#0c7a4c, #2fd08a);
+  --accent: #e8762b;
+  --danger: light-dark(#b3261e, #ff8a80);
+  --ok: light-dark(#0c7a4c, #4ee0a0);
+  --c-qualifying: #9ea6a1; --c-bronze: #b8733a; --c-prata: #8f9aa5; --c-ouro: #d9a400;
+  --c-diamante: #2f9bd1; --c-platinum: #6c5fc7; --c-topteam: #0c7a4c;
+  --r: 10px;
+}
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
+* { box-sizing: border-box; min-width: 0 }
+html { scroll-padding-top: 72px }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif; overflow-x: clip }
+h1, h2, h3 { line-height: 1.1; margin: 0; text-wrap: balance }
+h2 { font-size: 24px; font-weight: 700 }
+h3 { font-size: 17px; font-weight: 700 }
+button, input, select { font: inherit; color: inherit }
+.muted { color: var(--muted) }
+.small { font-size: 13px }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.scroll { overflow-x: auto }
+[hidden] { display: none !important }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+
+/* Topo */
+.topo { background: var(--green); color: #fff; position: sticky; top: 0; z-index: 20 }
+.topo-in { max-width: 1280px; margin: 0 auto; padding: 12px max(4vw, 16px); display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px }
+.marca { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; letter-spacing: -.01em }
+.marca svg { flex: none }
+.nav { display: flex; gap: 4px; flex-wrap: wrap }
+.nav a { color: #cfe6da; text-decoration: none; padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 15px }
+.nav a:hover { background: rgba(255,255,255,.08); color: #fff }
+.nav a[aria-current=page] { background: #fff; color: var(--green) }
+.status-base { margin-left: auto; font-size: 13px; color: #b9d6c7 }
+
+main { max-width: 1280px; margin: 0 auto; padding: 24px max(4vw, 16px) 64px }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px }
+
+/* Botões e campos */
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font-weight: 600; font-size: 15px; white-space: nowrap }
+.btn:hover { border-color: var(--green-2) }
+.btn.primario { background: var(--green-2); border-color: var(--green-2); color: #fff }
+:root[data-theme=dark] .btn.primario, .btn.primario { color: light-dark(#fff, #06140d) }
+.btn.perigo { color: var(--danger) }
+.btn:disabled { opacity: .5; cursor: not-allowed }
+input[type=search], input[type=number], input[type=text], select { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 0 12px; font-size: 16px }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--green-2) 55%, transparent); outline-offset: 2px }
+
+/* Selos de categoria */
+.selo { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; white-space: nowrap }
+.selo::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--cor, var(--c-qualifying)); flex: none }
+.seta { font-size: 13px; font-weight: 700; margin-left: 4px }
+.seta.sobe { color: var(--ok) } .seta.cai { color: var(--danger) }
+
+/* Vazio */
+.vazio { text-align: center; padding: 56px 20px }
+.vazio p { max-width: 520px; margin: 12px auto 20px; color: var(--muted) }

@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador Qualy</title>
+<meta name="description" content="Simulador do Programa Qualy: classificação semestral e anual, simulação de metas, regularidade, viagem e veículo, com importação de planilhas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/telas.css">
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-in">
+    <div class="marca">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#2fd08a"/><path d="M8 19V9h6.5a3.5 3.5 0 0 1 0 7H8m6 0 5 3" fill="none" stroke="#0b3b2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Simulador Qualy <span id="anoTopo" style="font-weight:500;opacity:.7">2026</span>
+    </div>
+    <nav class="nav" aria-label="Seções">
+      <a href="#painel" data-rota="painel">Painel</a>
+      <a href="#importar" data-rota="importar">Importar dados</a>
+      <a href="#regras" data-rota="regras">Regras</a>
+    </nav>
+    <div class="status-base" id="statusBase">Carregando base…</div>
+  </div>
+</header>
+
+<main>
+  <!-- PAINEL -->
+  <section id="tela-painel" data-tela="painel">
+    <div class="vazio card" id="painelVazio" hidden>
+      <h2>Nenhuma base carregada</h2>
+      <p>Importe a planilha do simulador (aba Tabela Resumo) ou o modelo de importação para ver a classificação de cada comissionado.</p>
+      <a class="btn primario" href="#importar">Importar dados</a>
+    </div>
+
+    <div id="painelConteudo" hidden>
+      <div class="resumo">
+        <div class="resumo-titulo">
+          <h2 id="resumoTitulo">Classificação do ciclo</h2>
+          <p class="muted" id="resumoSub"></p>
+        </div>
+        <div class="distrib" id="distrib" aria-label="Distribuição por categoria"></div>
+        <div class="distrib-legenda" id="distribLegenda"></div>
+        <div class="kpis" id="kpis"></div>
+      </div>
+
+      <div class="filtros">
+        <input type="search" id="fBusca" placeholder="Buscar por nome, código ou ponto de venda" aria-label="Buscar">
+        <select id="fGn" aria-label="Gerente de negócios"><option value="">Todos os GNs</option></select>
+        <select id="fBandeira" aria-label="Bandeira"><option value="">Todas as bandeiras</option></select>
+        <select id="fCanal" aria-label="Canal"><option value="">Todos os canais</option></select>
+        <select id="fClasse" aria-label="Classificação"><option value="">Todas as classificações</option></select>
+        <select id="fMov" aria-label="Movimento">
+          <option value="">Qualquer movimento</option>
+          <option value="sobe">Sobe de categoria</option>
+          <option value="mantem">Mantém</option>
+          <option value="cai">Cai de categoria</option>
+        </select>
+        <button class="btn" id="btnLimpar" type="button">Limpar filtros</button>
+      </div>
+
+      <div class="barra-tabela">
+        <span id="contagem" class="muted small"></span>
+        <div class="acoes-export">
+          <button class="btn" type="button" id="btnExpLista">Exportar lista</button>
+          <button class="btn" type="button" id="btnExpGn">Exportar por GN</button>
+          <button class="btn" type="button" id="btnExpCanal">Exportar por Canal</button>
+        </div>
+      </div>
+
+      <div class="card tabela-card">
+        <div class="scroll">
+          <table class="tabela" id="tabela">
+            <thead><tr id="cabecalho"></tr></thead>
+            <tbody id="corpo"></tbody>
+          </table>
+        </div>
+        <div class="mais"><button class="btn" id="btnMais" type="button" hidden>Mostrar mais</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- IMPORTAR -->
+  <section id="tela-importar" data-tela="importar" hidden>
+    <div class="imp-grid">
+      <div>
+        <h2>Importar dados</h2>
+        <p class="muted"><b>Todo dia:</b> os extratos de <b>Produção</b> e <b>Retenção</b> do BI (mês atual), que atualizam o mês em andamento. <b>Base completa:</b> a planilha do simulador (aba Tabela Resumo) ou o modelo de importação.</p>
+        <label class="soltar" id="soltar" for="arquivo">
+          <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <strong>Arraste a planilha aqui</strong>
+          <span class="muted small">ou clique para escolher (.xlsx, .xlsm, .xls, .csv). Extratos do BI: envie Produção e Retenção juntos.</span>
+          <input type="file" id="arquivo" accept=".xlsx,.xlsm,.xls,.csv" multiple hidden>
+        </label>
+        <div class="acoes-imp">
+          <button class="btn" type="button" id="btnModelo">Baixar modelo de importação</button>
+        </div>
+
+        <div class="card previa" id="previa" hidden>
+          <h3 id="previaTitulo">Pré-visualização</h3>
+          <dl class="fatos" id="previaFatos"></dl>
+          <div id="previaAvisos"></div>
+          <div class="scroll"><table class="tabela mini" id="previaTabela"></table></div>
+          <fieldset class="modo" id="impModo">
+            <legend>Como aplicar</legend>
+            <label><input type="radio" name="modo" value="substituir" checked> Substituir a base inteira</label>
+            <label><input type="radio" name="modo" value="atualizar"> Atualizar e adicionar (por código do comissionado)</label>
+          </fieldset>
+          <label class="campo-linha">Importar somente o GN
+            <select id="impGn"></select>
+          </label>
+          <label class="campo-linha" id="impUltimoLinha">Último mês apurado
+            <select id="impUltimo"></select>
+          </label>
+          <label class="campo-linha" id="impMesLinha" hidden>Mês em andamento (referência do extrato)
+            <select id="impMes"></select>
+          </label>
+          <div class="acoes-imp">
+            <button class="btn primario" type="button" id="btnConfirmar">Importar</button>
+            <button class="btn" type="button" id="btnCancelar">Cancelar</button>
+          </div>
+        </div>
+        <p class="msg" id="impMsg" role="status"></p>
+        <div class="card previa" id="impDiff" hidden></div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h3>Histórico de importações</h3>
+          <ol class="historico" id="historico"></ol>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Cópia de segurança</h3>
+          <p class="muted small">A base fica salva neste navegador. Exporte uma cópia para guardar ou levar para outro computador.</p>
+          <div class="acoes-imp">
+            <button class="btn" type="button" id="btnBackup">Exportar cópia (.json)</button>
+            <label class="btn" for="restaurar">Restaurar cópia<input type="file" id="restaurar" accept=".json" hidden></label>
+            <button class="btn perigo" type="button" id="btnApagar">Apagar base</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- REGRAS -->
+  <section id="tela-regras" data-tela="regras" hidden>
+    <div class="regras-topo">
+      <div>
+        <h2>Regras do programa</h2>
+        <p class="muted">Altere aqui as faixas e os parâmetros. Todos os cálculos do site passam a usar os novos valores.</p>
+      </div>
+      <div class="acoes-imp">
+        <button class="btn" type="button" id="btnPadrao">Restaurar padrão 2026</button>
+        <button class="btn primario" type="button" id="btnSalvarRegras">Salvar regras</button>
+      </div>
+    </div>
+    <p class="msg" id="regrasMsg" role="status"></p>
+    <div class="regras-grid">
+      <div class="card">
+        <h3>Tabela de classificação</h3>
+        <p class="muted small">Médias mensais. Vale a menor categoria entre produção e retenção.</p>
+        <div class="scroll"><table class="tabela" id="tabRegras"></table></div>
+      </div>
+      <div class="card">
+        <h3>Parâmetros</h3>
+        <div class="params" id="params"></div>
+      </div>
+      <div class="card">
+        <h3>Fator regularidade</h3>
+        <p class="muted small">Meses do ciclo com Produção Qualy igual ou acima do percentual da meta da classificação vigente.</p>
+        <div class="scroll"><table class="tabela" id="tabRegularidade"></table></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- FICHA DO COMISSIONADO -->
+<div class="ficha-fundo" id="fichaFundo" hidden></div>
+<aside class="ficha" id="ficha" hidden aria-modal="true" role="dialog" aria-labelledby="fichaNome">
+  <div class="ficha-topo">
+    <div>
+      <p class="muted small" id="fichaCodigo"></p>
+      <h2 id="fichaNome"></h2>
+      <p class="muted small" id="fichaInfo"></p>
+    </div>
+    <div class="acoes-ficha"><button class="btn" type="button" id="fichaVoltar" hidden>Voltar à lista</button><button class="btn" type="button" id="fichaFechar" aria-label="Fechar">Fechar</button></div>
+  </div>
+  <div class="ficha-corpo" id="fichaCorpo"></div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="js/motor.js"></script>
+<script src="js/importador.js"></script>
+<script src="js/armazenamento.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
