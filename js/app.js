@@ -211,8 +211,10 @@
   function abrirFicha(id) {
     const r = estado.base.registros.find(x => x.id === id);
     if (!r) return;
-    estado.fichaId = id;
+    estado.fichaId = id; estado.modoRecuperacao = false;
     $('#fichaVoltar').hidden = !estado.listaAberta;
+    $('#fichaVoltar').textContent = 'Voltar à lista';
+    $('#fichaRecuperacao').hidden = false; $('#fichaImprimir').hidden = true;
     $('#fichaCodigo').textContent = `Código ${r.id}${r.pvCod ? ' · PV ' + r.pvCod : ''}`;
     $('#fichaNome').textContent = r.nome || '(sem nome)';
     $('#fichaInfo').textContent = [r.bandeira, r.gn && 'GN ' + r.gn, r.rc && 'RC ' + r.rc, r.canal].filter(Boolean).join(' · ');
@@ -312,7 +314,8 @@
     itens.sort((a, b) => b.ordem - a.ordem || (b.c.atual.mediaQualy || 0) - (a.c.atual.mediaQualy || 0));
     const titulos = { sobe: 'Sobem de categoria', cai: 'Caem de categoria', int: 'Viagem internacional projetada', nac: 'Viagem nacional projetada', carro: 'Veículo personalizado' };
     const subt = { sobe: 'Em relação à categoria vigente, no ritmo atual do ciclo.', cai: 'Em relação à categoria vigente: o motivo, quanto falta para manter e para subir.', int: 'Soma dos pontos dos dois ciclos de 7 ou mais.', nac: 'Soma dos pontos dos dois ciclos de 6.', carro: 'Parceiros com 1º ciclo Diamante ou acima, elegíveis primeiro.' };
-    estado.fichaId = null; estado.listaAberta = tipo;
+    estado.fichaId = null; estado.listaAberta = tipo; estado.modoRecuperacao = false;
+    $('#fichaRecuperacao').hidden = true; $('#fichaImprimir').hidden = true; $('#fichaVoltar').hidden = true;
     $('#fichaCodigo').textContent = `${itens.length} parceiro(s)`;
     $('#fichaNome').textContent = titulos[tipo];
     $('#fichaInfo').textContent = subt[tipo];
@@ -322,8 +325,86 @@
     $('#fichaFechar').focus();
   }
 
+  /* ---------- Recuperação de retenção ---------- */
+  function renderRecuperacao(r, alvoNome) {
+    const regras = estado.regras, cats = regras.categorias, u = ultimo(), mp = parcial();
+    const c = estado.calc.get(r.id) || M.calcular(r, regras, u);
+    estado.modoRecuperacao = true;
+    $('#fichaRecuperacao').hidden = true; $('#fichaImprimir').hidden = false;
+    $('#fichaVoltar').hidden = false; $('#fichaVoltar').textContent = 'Voltar à ficha';
+    const det = r.retDet;
+    if (!det) {
+      $('#fichaCorpo').innerHTML = '<div class="card"><h3>Recuperação de retenção</h3><p class="muted">Importe o extrato de <b>Retenção</b> do BI para ver as cotas em atraso e canceladas deste parceiro.</p></div>';
+      return;
+    }
+    // Categoria alvo: se está caindo, a vigente; senão, a próxima acima da atual
+    const padrao = movimento(c) === 'cai' ? r.vigente : cats[Math.min(c.atual.indice + 1, cats.length - 1)].nome;
+    const alvo = alvoNome || padrao;
+    const cat = cats[Math.max(1, M.idxCategoria(regras, alvo))];
+    const mesRef = det.mes, retAtual = det.credito ? det.retido / det.credito : 1;
+    const rest = (u <= 6 ? 6 : 12) - u;
+    const needMes = rest > 0 ? M.retencaoMinima(r, u, 'ciclo', cat.retencao) : null;
+    const needAno = rest > 0 ? M.retencaoMinima(r, u, 'anual', cat.retencao) : null;
+    const pj = rest > 0 ? M.projetar(r, regras, u, mp ? (r.prod[mp - 1] || 0) : 0, retAtual) : null;
+    const cicloHoje = c.atual.mediaRetencao, cicloCom = pj ? (pj.c2 || pj.c1).mediaRetencao : cicloHoje;
+    const anoHoje = c.anual.mediaRetencao, anoCom = pj ? pj.anual.mediaRetencao : anoHoje;
+    const gap = v => v > 1e-9 ? `<b class="ruim">faltam ${(Math.ceil(v * 10000 - 1e-7) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} p.p.</b>` : '<b class="bom">atingida</b>';
+    const creditoRecuperar = needMes !== null ? Math.max(0, needMes * det.credito - det.retido) : 0;
+    const nomeMes = M.MESES[mesRef - 1].toLowerCase();
+    const quando = new Date(det.em);
+
+    // Ordem de recuperação: em atraso (mais parcelas primeiro), depois canceladas (mais recentes primeiro)
+    const pesam = det.cotas.filter(x => x.pesa);
+    const atraso = pesam.filter(x => !/CANCEL/i.test(x.situacao)).sort((a, b) => b.parcelasAtraso - a.parcelasAtraso || b.diasAtraso - a.diasAtraso || b.credito - a.credito);
+    const canceladas = pesam.filter(x => /CANCEL/i.test(x.situacao)).sort((a, b) => (b.cancelamento || '').localeCompare(a.cancelamento || '') || b.credito - a.credito);
+    const prevencao = det.cotas.filter(x => !x.pesa && x.parcelasAtraso > 0).sort((a, b) => b.diasAtraso - a.diasAtraso);
+    let acumulado = det.retido, marcou = needMes === null || retAtual >= needMes - 1e-9;
+    const dataBR = d => d ? d.split('-').reverse().join('/') : '—';
+    // tipo: 'atraso' | 'cancelada' | 'prevencao'
+    const linha = (x, i, tipo) => {
+      let extra = '';
+      if (tipo !== 'prevencao') {
+        acumulado += x.credito;
+        const nova = acumulado / det.credito;
+        const bate = !marcou && nova >= needMes - 1e-9;
+        if (bate) marcou = true;
+        extra = `<td class="num"><b>${pct(nova)}</b>${bate ? ' <span class="tag nac">meta</span>' : ''}</td>`;
+      }
+      const sit = x.situacao && !/^NORMAL$|^CANCELADO$/i.test(x.situacao) ? ` <span class="tag">${esc(x.situacao.toLowerCase())}</span>` : '';
+      return `<tr><td class="num">${i + 1}</td><td class="nowrap">${esc(x.grupo)}/${esc(x.cota)}<small class="muted" style="display:block">${esc(x.produto.toLowerCase())}</small></td><td>${esc(x.consorciado)}${sit}</td>
+        <td class="num">${x.parcelasPagas ?? '—'}</td>
+        ${tipo === 'cancelada' ? `<td class="num">${dataBR(x.cancelamento)}</td>` : `${tipo === 'atraso' ? `<td class="num">${x.parcelasAtraso}</td>` : ''}<td class="num">${x.diasAtraso || '—'}</td>`}
+        <td class="num">${brl(x.credito)}</td>${extra}</tr>`;
+    };
+    const cab = tipo => `<thead><tr><th class="num">#</th><th>Grupo/cota</th><th>Consorciado</th><th class="num">Parc. pagas</th>${tipo === 'cancelada' ? '<th class="num">Cancelada em</th>' : `${tipo === 'atraso' ? '<th class="num">Parc. em atraso</th>' : ''}<th class="num">Dias em atraso</th>`}<th class="num">Crédito</th>${tipo !== 'prevencao' ? `<th class="num">Retenção ${nomeMes} acumulada</th>` : ''}</tr></thead>`;
+    const tabAtraso = atraso.map((x, i) => linha(x, i, 'atraso')).join('');
+    const tabCanc = canceladas.map((x, i) => linha(x, atraso.length + i, 'cancelada')).join('');
+
+    $('#fichaCorpo').innerHTML = `
+      <div class="card rec-topo">
+        <div class="rec-cab"><div><h3>Recuperação de retenção</h3><p class="muted small">Extrato de retenção de ${quando.toLocaleDateString('pt-BR')} · ${fmtN.format(det.cotasJanela)} cotas na janela · crédito total ${brl(det.credito)}</p></div>
+          <label class="campo-linha no-print">Meta<select id="recAlvo">${cats.slice(1).map(k => `<option ${k.nome === cat.nome ? 'selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label></div>
+        <p class="rec-meta">Meta: <b>${esc(cat.nome)}</b>, retenção média de ${pct(cat.retencao)} no ciclo e no ano.</p>
+        <div class="scroll"><table class="tabela rec-resumo"><thead><tr><th></th><th class="num">Hoje</th><th class="num">Necessária</th><th class="num">Diferença</th></tr></thead><tbody>
+          <tr><th>Retenção do mês (${nomeMes})</th><td class="num"><b>${pct(retAtual)}</b></td><td class="num">${needMes === null ? '—' : needMes > 1 ? '<span class="tag alerta">acima de 100%</span>' : `<b>${pctMin(Math.max(0, needMes))}</b>`}</td><td class="num">${needMes === null ? '—' : gap(needMes - retAtual)}</td></tr>
+          <tr><th>Média do ciclo${mp ? ` (com ${nomeMes} em ${pct(retAtual)})` : ''}</th><td class="num"><b>${pct(cicloCom)}</b><small class="muted" style="display:block">até ${M.MESES_CURTOS[u - 1].toLowerCase()}: ${pct(cicloHoje)}</small></td><td class="num">${pct(cat.retencao)}</td><td class="num">${gap(cat.retencao - cicloCom)}</td></tr>
+          <tr><th>Média do ano${mp ? ` (com ${nomeMes} em ${pct(retAtual)})` : ''}</th><td class="num"><b>${pct(anoCom)}</b><small class="muted" style="display:block">até ${M.MESES_CURTOS[u - 1].toLowerCase()}: ${pct(anoHoje)}</small></td><td class="num">${pct(cat.retencao)}</td><td class="num">${gap(cat.retencao - anoCom)}${needAno !== null && needAno - retAtual > 1e-9 ? `<small class="muted" style="display:block">precisa de ${pctMin(needAno)} em ${nomeMes}</small>` : ''}</td></tr>
+        </tbody></table></div>
+        ${needMes !== null && needMes <= 1 && creditoRecuperar > 0 ? `<p class="rec-alvo">Para chegar a <b>${pctMin(needMes)}</b> em ${nomeMes}, é preciso tirar do "pesando" <b>${brl(creditoRecuperar)}</b> em crédito, regularizando atrasos ou reativando canceladas.</p>` : needMes !== null && needMes > 1 ? '<p class="rec-alvo ruim">Mesmo recuperando todas as cotas, a meta de retenção do ciclo não é alcançável neste mês.</p>' : '<p class="rec-alvo bom">A retenção atual já atende a meta escolhida.</p>'}
+        <p class="nota">Regra considerada: cota cancelada pesa; cota em atraso pesa a partir de 2 parcelas. Recuperar uma cota tira o crédito dela do "pesando".</p>
+      </div>
+      <div class="card"><h3>1. Cotas em atraso · ${atraso.length} (${brl(atraso.reduce((t, x) => t + x.credito, 0))})</h3><p class="muted small">Da maior quantidade de parcelas em atraso para a menor. A última coluna mostra a retenção do mês se as cotas forem recuperadas até aquela linha.</p>
+        ${atraso.length ? `<div class="scroll"><table class="tabela rec">${cab('atraso')}<tbody>${tabAtraso}</tbody></table></div>` : '<p class="muted">Nenhuma cota em atraso pesando.</p>'}</div>
+      <div class="card"><h3>2. Cotas canceladas · ${canceladas.length} (${brl(canceladas.reduce((t, x) => t + x.credito, 0))})</h3><p class="muted small">Cancelamentos mais recentes primeiro, continuando a soma depois das cotas em atraso.</p>
+        ${canceladas.length ? `<div class="scroll"><table class="tabela rec">${cab('cancelada')}<tbody>${tabCanc}</tbody></table></div>` : '<p class="muted">Nenhuma cota cancelada na janela.</p>'}</div>
+      ${prevencao.length ? `<div class="card"><h3>3. Prevenção · ${prevencao.length} cota(s) com 1 parcela em atraso</h3><p class="muted small">Ainda não pesam, mas passam a pesar se chegarem a 2 parcelas.</p>
+        <div class="scroll"><table class="tabela rec">${cab('prevencao')}<tbody>${prevencao.map((x, i) => linha(x, i, 'prevencao')).join('')}</tbody></table></div></div>` : ''}`;
+    $('#recAlvo').addEventListener('change', e => renderRecuperacao(r, e.target.value));
+    $('#fichaCorpo').scrollTop = 0;
+  }
+
   function fecharFicha() {
-    $('#ficha').hidden = true; $('#fichaFundo').hidden = true; document.body.style.overflow = ''; estado.fichaId = null; estado.listaAberta = null; $('#fichaVoltar').hidden = true;
+    $('#ficha').hidden = true; $('#fichaFundo').hidden = true; document.body.style.overflow = ''; estado.fichaId = null; estado.listaAberta = null; estado.modoRecuperacao = false; $('#fichaVoltar').hidden = true; $('#fichaRecuperacao').hidden = true; $('#fichaImprimir').hidden = true;
   }
 
   function cardClasse(rot, per, extra) {
@@ -660,6 +741,8 @@
         if (!coberto(r)) continue;
         const ix = pend.retencao.indice.get(r.id);
         r.ret[mes - 1] = ix === undefined ? 1 : ix;
+        const a = pend.retencao.acum.get(r.id);
+        r.retDet = { mes, credito: a ? a.credito : 0, retido: a ? a.retido : 0, cotasJanela: a ? a.cotas : 0, cotas: pend.retencao.cotas.get(r.id) || [], em: new Date().toISOString() };
       }
     }
     for (const r of regs) {
@@ -886,7 +969,12 @@
   $('#fichaFundo').addEventListener('click', fecharFicha);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ficha').hidden) fecharFicha(); });
   $('#kpis').addEventListener('click', e => { const b = e.target.closest('[data-lista]'); if (b) abrirLista(b.dataset.lista); });
-  $('#fichaVoltar').addEventListener('click', () => { const t = estado.listaAberta; if (t) { $('#fichaVoltar').hidden = true; abrirLista(t); } });
+  $('#fichaVoltar').addEventListener('click', () => {
+    if (estado.modoRecuperacao && estado.fichaId) { const id = estado.fichaId; abrirFicha(id); return; }
+    const t = estado.listaAberta; if (t) { $('#fichaVoltar').hidden = true; abrirLista(t); }
+  });
+  $('#fichaRecuperacao').addEventListener('click', () => { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) renderRecuperacao(r); });
+  $('#fichaImprimir').addEventListener('click', () => { try { window.print(); } catch (e) { /* impressão indisponível */ } });
   $('#fichaCorpo').addEventListener('click', e => {
     const ver = e.target.closest('[data-ver]'); if (ver) { abrirFicha(ver.dataset.ver); return; }
     const plano = e.target.closest('tr[data-plano-prod]');

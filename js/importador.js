@@ -216,7 +216,9 @@
     if (!h || !h.cab.includes('retencao') || !h.cab.includes('creditoatualr')) return null;
     const col = n => { const i = h.cab.indexOf(norm(n)); return i >= 0 ? i : null; };
     const cCred = col('CRÉDITO ATUAL (R$)'), cRet = col('RETENÇÃO'), cId = col('CÓD COMISSIONADO');
-    const acum = new Map(), cadastro = new Map();
+    const acum = new Map(), cadastro = new Map(), cotas = new Map();
+    const g = (row, n) => { const c = col(n); return c === null ? null : row[c]; };
+    const dataTxt = v => { const am = anoMes(v); if (!am) return ''; if (typeof v === 'number') { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000); return d.toISOString().slice(0, 10); } const s = String(v); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const b = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return b ? `${b[3]}-${b[2].padStart(2, '0')}-${b[1].padStart(2, '0')}` : ''; };
     let linhas = 0;
     for (let i = h.linha + 1; i < aoa.length; i++) {
       const row = aoa[i] || [];
@@ -228,10 +230,21 @@
       const a = acum.get(id) || { credito: 0, retido: 0, cotas: 0 };
       a.credito += cred; a.retido += cred * (ret > 0 ? 1 : 0); a.cotas++;
       acum.set(id, a);
+      // Guarda as cotas que pesam ou que têm parcela em atraso (oportunidades de recuperação)
+      const atraso = numero(g(row, 'PARCELAS EM ATRASO')) || 0;
+      if (!(ret > 0) || atraso > 0) {
+        if (!cotas.has(id)) cotas.set(id, []);
+        cotas.get(id).push({
+          idCota: txt(g(row, 'ID COTA')), grupo: txt(g(row, 'GRUPO')), cota: txt(g(row, 'COTA')), versao: txt(g(row, 'SUB')),
+          consorciado: txt(g(row, 'CONSORCIADO')), produto: txt(g(row, 'PRODUTO')), situacao: txt(g(row, 'SITUAÇÃO')),
+          pesa: !(ret > 0), credito: cred, parcelasPagas: numero(g(row, 'PARCELAS PAGAS')), parcelasAtraso: atraso,
+          diasAtraso: numero(g(row, 'DIAS ATRASO')) || 0, assembleia: dataTxt(g(row, 'DATA ASSEMBLÉIA')), cancelamento: dataTxt(g(row, 'DATA DO CANCELAMENTO'))
+        });
+      }
     }
     const indice = new Map();
     for (const [id, a] of acum) indice.set(id, a.credito > 0 ? a.retido / a.credito : 1);
-    return { tipo: 'retencao', linhas, indice, acum, cadastro };
+    return { tipo: 'retencao', linhas, indice, acum, cadastro, cotas };
   }
 
   function interpretarBI(abas) {
