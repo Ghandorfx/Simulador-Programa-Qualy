@@ -59,17 +59,19 @@
     $('#statusBase').textContent = n ? `${fmtN.format(n)} comissionados · fechado até ${M.MESES[u - 1].toLowerCase()}${mp ? ` · ${M.MESES[mp - 1].toLowerCase()} parcial${quando ? ' (' + quando.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ')' : ''}` : ''}` : 'Base vazia';
     montarFiltros();
     renderPainel();
+    if (!$('#tela-gerencial').hidden) renderGerencial();
   }
 
   /* ---------- Rotas ---------- */
   function rota() {
-    const r = (location.hash || '#painel').slice(1);
-    const tela = ['painel', 'retencao', 'importar', 'regras'].includes(r) ? r : 'painel';
+    const r = (location.hash || '#gerencial').slice(1);
+    const tela = ['gerencial', 'painel', 'retencao', 'importar', 'regras'].includes(r) ? r : 'gerencial';
     document.querySelectorAll('[data-tela]').forEach(s => { s.hidden = s.dataset.tela !== tela; });
     document.querySelectorAll('[data-rota]').forEach(a => a.removeAttribute('aria-current'));
     document.querySelectorAll('[data-rota]').forEach(a => { if (a.dataset.rota === tela) a.setAttribute('aria-current', 'page'); });
     if (tela === 'importar') renderHistorico();
     if (tela === 'retencao') renderRetencao();
+    if (tela === 'gerencial') renderGerencial();
     if (tela === 'regras') renderRegras();
   }
   window.addEventListener('hashchange', rota);
@@ -365,6 +367,141 @@
     $('#ficha').hidden = false; $('#fichaFundo').hidden = false; document.body.style.overflow = 'hidden';
     $('#fichaCorpo').scrollTop = 0;
     $('#fichaFechar').focus();
+  }
+
+  /* ---------- Gerencial da carteira ---------- */
+  const ATIV = [
+    { id: 'ok', nome: 'OK', max: 90, cor: '#2fd08a' },
+    { id: 'atencao', nome: 'Atenção', max: 180, cor: '#f2c94c' },
+    { id: 'alerta', nome: 'Alerta', max: 270, cor: '#e8762b' },
+    { id: 'critico', nome: 'Crítico', max: 365, cor: '#ff6b6b' },
+    { id: 'inativo', nome: 'Inativo', max: Infinity, cor: '#9ea6a1' }
+  ];
+  const hojeLocal = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const isoParaData = iso => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
+
+  // Última venda: data exata do extrato de produção; sem ela, aproxima pelo último mês com produção
+  function atividade(r) {
+    const ano = estado.regras.ano;
+    let data = r.ultimaVenda ? isoParaData(r.ultimaVenda) : null, aprox = false;
+    if (!data) {
+      for (let m = 12; m >= 1; m--) if ((r.prod[m - 1] || 0) > 0) { data = new Date(ano, m, 0); aprox = true; break; }
+    }
+    const vendeuNoAno = r.prod.some(v => (v || 0) > 0) || (data && data.getFullYear() === ano);
+    if (!data || !vendeuNoAno) return { nivel: ATIV[4], dias: null, data, aprox, semVendaAno: true };
+    const dias = Math.max(0, Math.round((hojeLocal() - data) / 86400000));
+    return { nivel: ATIV.find(a => dias < a.max), dias, data, aprox, semVendaAno: false };
+  }
+
+  function tendencia(r, u) {
+    const soma = (a, b) => { let t = 0; for (let m = a; m <= b; m++) if (m >= 1) t += r.prod[m - 1] || 0; return t; };
+    const rec = soma(u - 2, u), ant = soma(u - 5, u - 3);
+    if (!rec && !ant) return { id: 'sem', txt: 'sem vendas', v: -Infinity };
+    if (!ant) return { id: 'sobe', txt: 'retomou', v: Infinity };
+    const pctv = (rec - ant) / ant;
+    return { id: pctv > 0.1 ? 'sobe' : pctv < -0.1 ? 'cai' : 'estavel', txt: `${pctv > 0 ? '+' : ''}${(pctv * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`, v: pctv, rec, ant };
+  }
+
+  function sparkline(r, u, mp) {
+    const vals = r.prod.map(v => v || 0), max = Math.max(1, ...vals);
+    const W = 132, H = 34, bw = W / 12;
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Produção mês a mês">${vals.map((v, i) => {
+      const h = v ? Math.max(2, (v / max) * (H - 4)) : 0, x = i * bw + 1.5, y = H - h;
+      const fut = i + 1 > u && i + 1 !== mp;
+      const cls = i + 1 === mp ? 'sp-parcial' : fut ? 'sp-fut' : i < 6 ? 'sp-s1' : 'sp-s2';
+      return `<rect class="${cls}" x="${x}" y="${fut ? H - 2 : y}" width="${bw - 3}" height="${fut ? 2 : (h || 1)}" rx="1.5"><title>${M.MESES[i]}: ${brl(v)}</title></rect>`;
+    }).join('')}</svg>`;
+  }
+
+  function linhaGerencial(r) {
+    const c = estado.calc.get(r.id), u = ultimo(), mp = parcial(), cats = estado.regras.categorias;
+    const s1 = r.prod.slice(0, 6).reduce((t, v) => t + (v || 0), 0), s2 = r.prod.slice(6).reduce((t, v) => t + (v || 0), 0);
+    const at = atividade(r), td = tendencia(r, u);
+    const retMes = mp ? r.ret[mp - 1] : r.ret[u - 1];
+    const mov = movimento(c);
+    const iAtual = c.atual.indice;
+    const objetivo = mov === 'cai' ? { tipo: 'manter', txt: `Manter ${r.vigente}` } : iAtual + 1 < cats.length ? { tipo: 'subir', txt: `Subir p/ ${cats[iAtual + 1].nome}` } : { tipo: 'manter', txt: 'Manter Top Team' };
+    return { r, c, s1, s2, ano: s1 + s2, mes: mp ? (r.prod[mp - 1] || 0) : 0, at, td, retMes, objetivo };
+  }
+
+  function renderGerencial() {
+    const regs = estado.base.registros;
+    $('#gerVazio').hidden = regs.length > 0; $('#gerConteudo').hidden = regs.length === 0;
+    if (!regs.length) return;
+    const u = ultimo(), mp = parcial(), cats = estado.regras.categorias;
+    const L = regs.map(linhaGerencial);
+    const gns = Array.from(new Set(regs.map(r => r.gn).filter(Boolean)));
+    $('#gerSobre').textContent = `Gerencial Multiplataforma · ${estado.regras.ano}${gns.length === 1 ? ' · carteira de ' + gns[0] : ''}`;
+    const quando = estado.base.atualizadoBI ? new Date(estado.base.atualizadoBI) : null;
+    $('#gerData').textContent = `Fechado até ${M.MESES[u - 1].toLowerCase()}${mp ? ` · ${M.MESES[mp - 1].toLowerCase()} em andamento` : ''}${quando ? ` · BI atualizado em ${quando.toLocaleDateString('pt-BR')} às ${quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}`;
+
+    // Indicadores da carteira
+    const anoTot = L.reduce((t, x) => t + x.ano, 0), mesTot = L.reduce((t, x) => t + x.mes, 0);
+    let C = 0, R = 0; for (const r of regs) if (r.retDet && r.retDet.credito) { C += r.retDet.credito; R += r.retDet.retido; }
+    const ativos = L.filter(x => x.at.nivel.id !== 'inativo').length;
+    const top3 = L.slice().sort((a, b) => b.ano - a.ano).slice(0, 3);
+    const conc = anoTot ? top3.reduce((t, x) => t + x.ano, 0) / anoTot : 0;
+    const k = (icone, v, t, sub) => `<div class="stat"><i class="ti ti-${icone}" aria-hidden="true"></i><div><b>${v}</b><span>${t}</span>${sub ? `<small>${sub}</small>` : ''}</div></div>`;
+    $('#gerKpis').innerHTML =
+      k('users', `${ativos} de ${regs.length}`, 'representantes ativos', 'venderam nos últimos 12 meses') +
+      k('cash', brl(anoTot), `produção ${estado.regras.ano}`, `${M.MESES_CURTOS[0].toLowerCase()} a ${M.MESES_CURTOS[(mp || u) - 1].toLowerCase()}`) +
+      (mp ? k('calendar', brl(mesTot), `produção de ${M.MESES[mp - 1].toLowerCase()}`, 'até agora') : '') +
+      (C ? k('shield-check', pct(R / C), 'retenção da carteira', 'extrato de retenção atual') : '') +
+      k('chart-pie', pct(conc), 'concentração nos 3 maiores', top3.map(x => esc(x.r.nome.split(' ')[0])).join(', '));
+
+    // Atividade: régua por tempo sem venda
+    const fAt = $('#gAtiv').value;
+    const contAt = ATIV.map(a => L.filter(x => x.at.nivel.id === a.id).length);
+    const faixas = ['menos de 3 meses', '3 a 6 meses', '6 a 9 meses', '9 a 12 meses', '12 meses ou mais'];
+    $('#gerAtividade').innerHTML = ATIV.map((a, i) => `<button type="button" class="ativ-item${fAt === a.id ? ' ativo' : ''}" data-ativ="${a.id}" style="--cor:${a.cor}"><b>${contAt[i]}</b><span>${a.nome}</span><small>${faixas[i]} sem venda</small></button>`).join('');
+
+    // Alertas
+    const al = [];
+    const semVenda3 = L.filter(x => ['atencao', 'alerta', 'critico'].includes(x.at.nivel.id)).length;
+    if (semVenda3) al.push(`<button type="button" data-alerta="semvenda"><i class="ti ti-clock-exclamation" aria-hidden="true"></i>${semVenda3} sem venda há 3 meses ou mais</button>`);
+    const ret70 = L.filter(x => x.retMes !== null && x.retMes !== undefined && x.retMes < 0.70 && x.ano > 0).length;
+    if (ret70) al.push(`<button type="button" data-alerta="ret70"><i class="ti ti-shield-x" aria-hidden="true"></i>${ret70} com retenção do mês abaixo de 70%</button>`);
+    const caindo = L.filter(x => movimento(x.c) === 'cai').length;
+    if (caindo) al.push(`<button type="button" data-alerta="caiqualy"><i class="ti ti-trending-down" aria-hidden="true"></i>${caindo} caindo de categoria no Qualy</button>`);
+    const tendCai = L.filter(x => x.td.id === 'cai').length;
+    if (tendCai) al.push(`<button type="button" data-alerta="tendcai"><i class="ti ti-arrow-down-right" aria-hidden="true"></i>${tendCai} com produção caindo</button>`);
+    $('#gerAtividade').insertAdjacentHTML('beforebegin', '');
+    $('#gerAlertas').innerHTML = al.length ? al.join('') : '<span class="muted small">Nenhum alerta na carteira.</span>';
+    if (!$('#gAtiv').options.length || $('#gAtiv').options.length < 2) $('#gAtiv').innerHTML = '<option value="">Qualquer atividade</option>' + ATIV.map(a => `<option value="${a.id}">${a.nome}</option>`).join('');
+
+    // Filtros e ordenação
+    const q = $('#gBusca').value.trim().toLowerCase(), ft = $('#gTend').value, ord = $('#gOrdem').value, fa = estado.gerAlerta;
+    let lista = L.filter(x => {
+      if (q && !`${x.r.nome} ${x.r.id} ${x.r.pvNome}`.toLowerCase().includes(q)) return false;
+      if (fAt && x.at.nivel.id !== fAt) return false;
+      if (ft && x.td.id !== ft) return false;
+      if (fa === 'semvenda' && !['atencao', 'alerta', 'critico'].includes(x.at.nivel.id)) return false;
+      if (fa === 'ret70' && !(x.retMes !== null && x.retMes !== undefined && x.retMes < 0.70 && x.ano > 0)) return false;
+      if (fa === 'caiqualy' && movimento(x.c) !== 'cai') return false;
+      if (fa === 'tendcai' && x.td.id !== 'cai') return false;
+      return true;
+    });
+    const chave = { ano: x => x.ano, mes: x => x.mes, tend: x => x.td.v, dias: x => x.at.dias === null ? Infinity : x.at.dias, ret: x => x.retMes ?? -1 };
+    if (ord === 'nome') lista.sort((a, b) => a.r.nome.localeCompare(b.r.nome, 'pt-BR'));
+    else lista.sort((a, b) => chave[ord](b) - chave[ord](a));
+    $('#gContagem').innerHTML = `${lista.length} de ${L.length} representantes${fa ? ` · filtro de alerta ativo <button type="button" class="link" id="gLimparAlerta">limpar</button>` : ''}`;
+    const dataBR = d => d ? d.toLocaleDateString('pt-BR') : '—';
+    $('#gerTabela').innerHTML = `<thead><tr><th>Representante</th><th>Última venda</th><th>Produção mês a mês</th><th class="num">Produção</th><th class="num">Retenção</th><th>Tendência</th><th>Qualy</th></tr></thead><tbody>` +
+      lista.map(x => {
+        const r = x.r, c = x.c, at = x.at;
+        const kv = (rot, v, forte) => `<div class="kv${forte ? ' forte' : ''}"><span>${rot}</span><b>${v}</b></div>`;
+        const td = x.td;
+        const seta = td.id === 'sobe' ? '<i class="ti ti-trending-up" aria-hidden="true"></i>' : td.id === 'cai' ? '<i class="ti ti-trending-down" aria-hidden="true"></i>' : td.id === 'estavel' ? '<i class="ti ti-arrows-right" aria-hidden="true"></i>' : '';
+        return `<tr data-id="${esc(r.id)}" tabindex="0">
+          <td class="nome">${esc(r.nome)}<small>Código ${esc(r.id)}${r.bandeira ? ' · ' + esc(r.bandeira.toLowerCase()) : ''}</small></td>
+          <td><span class="pill-ativ" style="--cor:${at.nivel.cor}">${at.nivel.nome}</span><small class="muted" style="display:block;margin-top:4px;white-space:nowrap">${at.semVendaAno ? `sem venda em ${estado.regras.ano}` : `${at.aprox ? 'aprox. ' : ''}${at.dias === 0 ? 'hoje' : at.dias === 1 ? 'há 1 dia' : `há ${at.dias} dias`} · ${dataBR(at.data)}`}</small></td>
+          <td>${sparkline(r, u, mp)}${mp ? `<small class="muted" style="display:block">${M.MESES_CURTOS[mp - 1].toLowerCase()}: ${brl(r.prod[mp - 1] || 0)}</small>` : ''}</td>
+          <td class="num">${kv('1º sem', brl(x.s1))}${kv('2º sem', brl(x.s2))}${kv('Ano', brl(x.ano), true)}</td>
+          <td class="num">${kv(mp ? M.MESES_CURTOS[mp - 1].toLowerCase() : 'mês', pct(x.retMes))}${kv('1º sem', pct(c.c1.mediaRetencao))}${kv('2º sem', pct(c.c2 ? c.c2.mediaRetencao : null))}${kv('Ano', pct(c.anual.mediaRetencao), true)}</td>
+          <td><span class="tend tend-${td.id}">${seta}${esc(td.id === 'sobe' ? 'Progredindo' : td.id === 'cai' ? 'Caindo' : td.id === 'estavel' ? 'Estável' : 'Sem vendas')}</span><small class="muted" style="display:block;margin-top:4px">${esc(td.txt)}</small></td>
+          <td><div class="qualy-mini">${selo(cats[c.indiceCiclo1].nome)}<i class="ti ti-arrow-right" aria-hidden="true"></i>${selo(c.atual.classe)}</div><span class="obj obj-${x.objetivo.tipo}">${esc(x.objetivo.txt)}</span></td>
+        </tr>`;
+      }).join('') + '</tbody>';
   }
 
   /* ---------- Janelas de acompanhamento diário ---------- */
@@ -962,6 +1099,13 @@
         r.qtd[mes - 1] = pend.producao.qtd.get(r.id + '|' + ano + '|' + mes) || 0;
         const uv = pend.producao.ultimaVenda.get(r.id);
         if (uv && (!r.ultimaVenda || uv > r.ultimaVenda)) r.ultimaVenda = uv;
+        // Meses fechados: só preenche o que estiver vazio (nunca altera um valor já existente)
+        for (let m = 1; m < mes; m++) {
+          const k = r.id + '|' + ano + '|' + m;
+          if (!pend.producao.soma.has(k)) continue;
+          if (r.prod[m - 1] === null) { r.prod[m - 1] = pend.producao.soma.get(k); r.qtd[m - 1] = pend.producao.qtd.get(k) || 0; }
+          else if (r.qtd[m - 1] === null) r.qtd[m - 1] = pend.producao.qtd.get(k) || 0;
+        }
       }
     }
     if (pend.retencao) {
@@ -1268,6 +1412,12 @@
   }
   $('#retImprimir').addEventListener('click', () => imprimirRetencao(false));
   $('#rImprimirLista').addEventListener('click', () => imprimirRetencao(true));
+  ['#gBusca', '#gAtiv', '#gTend', '#gOrdem'].forEach(x => $(x).addEventListener(x === '#gBusca' ? 'input' : 'change', renderGerencial));
+  $('#gerAtividade').addEventListener('click', e => { const b = e.target.closest('[data-ativ]'); if (!b) return; $('#gAtiv').value = $('#gAtiv').value === b.dataset.ativ ? '' : b.dataset.ativ; renderGerencial(); });
+  $('#gerAlertas').addEventListener('click', e => { const b = e.target.closest('[data-alerta]'); if (!b) return; estado.gerAlerta = estado.gerAlerta === b.dataset.alerta ? null : b.dataset.alerta; renderGerencial(); });
+  $('#gContagem').addEventListener('click', e => { if (e.target.id === 'gLimparAlerta') { estado.gerAlerta = null; renderGerencial(); } });
+  $('#gerTabela').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrirFicha(tr.dataset.id); });
+  $('#gerTabela').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('tr[data-id]'); if (tr) abrirFicha(tr.dataset.id); } });
   $('#resumoStats').addEventListener('click', e => { const b = e.target.closest('[data-janela]'); if (b) abrirJanela(b.dataset.janela); });
   $('#janelaFechar').addEventListener('click', fecharJanela);
   $('#janelaFundo').addEventListener('click', fecharJanela);

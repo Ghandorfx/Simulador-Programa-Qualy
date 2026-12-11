@@ -215,7 +215,8 @@
       // Data da última venda (pagamento) por comissionado, para o gerencial
       const dv = row[cPag !== null ? cPag : cData];
       const iso = typeof dv === 'number' ? new Date(Date.UTC(1899, 11, 30) + Math.round(dv) * 86400000).toISOString().slice(0, 10) : (String(dv).match(/^\d{4}-\d{2}-\d{2}/) || [''])[0] || (() => { const b = String(dv).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return b ? `${b[3]}-${b[2].padStart(2, '0')}-${b[1].padStart(2, '0')}` : ''; })();
-      if (iso && (!ultimaVenda.has(id) || iso > ultimaVenda.get(id))) ultimaVenda.set(id, iso);
+      const ehEstorno = cQtd !== null && (numero(row[cQtd]) || 0) < 0;
+      if (iso && !ehEstorno && (!ultimaVenda.has(id) || iso > ultimaVenda.get(id))) ultimaVenda.set(id, iso);
     }
     return { tipo: 'producao', linhas, semData, soma, qtd, ultimaVenda, criterio: cPag !== null ? 'pagamento' : 'contabilização', cadastro, meses: Array.from(meses).sort((a, b) => a - b), anos: Array.from(anos) };
   }

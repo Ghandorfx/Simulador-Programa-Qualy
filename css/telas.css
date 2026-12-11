@@ -252,3 +252,32 @@ button.stat-link { border: 0; color: inherit; font: inherit; text-align: left; c
 .dia-comp > div small { display: block; font-size: 12px; color: var(--muted) }
 .dia-comp > i { font-size: 20px; color: var(--muted) }
 .dia-delta { margin-left: auto; text-align: right }
+
+/* Gerencial */
+.ativ { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 16px }
+.ativ-item { border: 0; cursor: pointer; font: inherit; color: #fff; text-align: left; background: rgba(255,255,255,.07); border-left: 4px solid var(--cor); border-radius: 0 10px 10px 0; padding: 10px 12px; transition: background .15s }
+.ativ-item:hover { background: rgba(255,255,255,.13) } .ativ-item.ativo { background: rgba(255,255,255,.2) }
+.ativ-item b { display: block; font-size: 24px; line-height: 1.1 }
+.ativ-item span { display: block; font-weight: 700; font-size: 14px }
+.ativ-item small { display: block; font-size: 12px; color: #9fc3b1 }
+.alertas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px }
+.alertas button { border: 0; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: #ffd7b8; background: rgba(232,118,43,.18); border-radius: 99px; padding: 8px 14px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px }
+.alertas button:hover { background: rgba(232,118,43,.3) }
+.ger-filtros { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) }
+.ger-filtros #gBusca { grid-column: auto }
+@media (max-width: 760px) { .ativ { grid-template-columns: repeat(3, minmax(0, 1fr)) } .ger-filtros { grid-template-columns: 1fr 1fr } .ger-filtros #gBusca { grid-column: 1 / -1 } }
+.ger td { vertical-align: top; padding-top: 12px; padding-bottom: 12px }
+.ger .nome { max-width: 230px }
+.spark { display: block } .spark .sp-s1 { fill: color-mix(in srgb, var(--green-2) 55%, transparent) } .spark .sp-s2 { fill: var(--green-2) } .spark .sp-parcial { fill: var(--accent) } .spark .sp-fut { fill: var(--line) }
+.kv { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; line-height: 1.5; white-space: nowrap }
+.kv span { color: var(--muted) } .kv b { font-weight: 500; font-variant-numeric: tabular-nums } .kv.forte b { font-weight: 800 }
+.pill-ativ { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: color-mix(in srgb, var(--cor) 20%, transparent); white-space: nowrap }
+.pill-ativ::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--cor) }
+.tend { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-size: 13px; white-space: nowrap }
+.tend-sobe { color: var(--ok) } .tend-cai { color: var(--danger) } .tend-estavel, .tend-sem { color: var(--muted) }
+.qualy-mini { display: flex; align-items: center; gap: 6px; flex-wrap: wrap } .qualy-mini .selo { font-size: 13px } .qualy-mini i { color: var(--muted) }
+.obj { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap }
+.obj-subir { background: color-mix(in srgb, var(--green-2) 18%, transparent); color: var(--ok) } .obj-manter { background: color-mix(in srgb, var(--accent) 18%, transparent); color: light-dark(#8a3d0b, #ffb37f) }
+button.link { border: 0; background: none; color: var(--green-2); font: inherit; text-decoration: underline; cursor: pointer; padding: 0 }
+#gerKpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) }
+@media (max-width: 600px) { #gerKpis { grid-template-columns: 1fr 1fr } #gerKpis .stat b { font-size: 16px } #gerKpis .stat i { display: none } }

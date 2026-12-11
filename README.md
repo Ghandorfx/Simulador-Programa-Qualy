@@ -1,6 +1,6 @@
-# Simulador Qualy
+# Gerencial Multiplataforma
 
-Simulador do Programa Qualy em página web: classificação semestral e anual, simulação de metas por categoria, regularidade, viagem de congraçamento e veículo personalizado.
+Gerencial da carteira de representantes (produção, retenção, atividade e tendência) com o simulador do Programa Qualy: classificação semestral e anual, simulação de metas por categoria, regularidade, viagem de congraçamento e veículo personalizado.
 
 ## Como usar
 

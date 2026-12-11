@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simulador Qualy</title>
-<meta name="description" content="Simulador do Programa Qualy: classificação semestral e anual, simulação de metas, regularidade, viagem e veículo, com importação de planilhas.">
+<title>Gerencial Multiplataforma</title>
+<meta name="description" content="Gerencial Multiplataforma: visão da carteira de representantes, produção, retenção, atividade e simulador do Programa Qualy.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -18,10 +18,11 @@
   <div class="topo-in">
     <div class="marca">
       <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#2fd08a"/><path d="M8 19V9h6.5a3.5 3.5 0 0 1 0 7H8m6 0 5 3" fill="none" stroke="#0b3b2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      Simulador Qualy <span id="anoTopo" style="font-weight:500;opacity:.7">2026</span>
+      Gerencial Multiplataforma <span id="anoTopo" style="font-weight:500;opacity:.7">2026</span>
     </div>
     <nav class="nav" aria-label="Seções">
-      <a href="#painel" data-rota="painel">Painel</a>
+      <a href="#gerencial" data-rota="gerencial">Gerencial</a>
+      <a href="#painel" data-rota="painel">Simulador Qualy</a>
       <a href="#retencao" data-rota="retencao">Retenção</a>
       <a href="#importar" data-rota="importar">Importar dados</a>
       <a href="#regras" data-rota="regras">Regras</a>
@@ -31,6 +32,43 @@
 </header>
 
 <main>
+  <!-- GERENCIAL -->
+  <section id="tela-gerencial" data-tela="gerencial" hidden>
+    <div class="vazio card" id="gerVazio" hidden>
+      <h2>Nenhuma base carregada</h2>
+      <p>Importe a base da carteira e os extratos do BI para ver a gestão dos seus representantes.</p>
+      <a class="btn primario" href="#importar">Importar dados</a>
+    </div>
+    <div id="gerConteudo" hidden>
+      <div class="resumo">
+        <div class="resumo-titulo">
+          <div class="resumo-cab"><p class="sobretitulo" id="gerSobre"></p><h2>Gestão da carteira</h2><p class="tl-txt" id="gerData"></p></div>
+        </div>
+        <div class="ret-kpis" id="gerKpis"></div>
+        <div class="ativ" id="gerAtividade" aria-label="Representantes por tempo sem venda"></div>
+        <div class="alertas" id="gerAlertas"></div>
+      </div>
+      <div class="filtros ger-filtros">
+        <input type="search" id="gBusca" placeholder="Buscar representante ou código" aria-label="Buscar">
+        <select id="gAtiv" aria-label="Atividade"><option value="">Qualquer atividade</option></select>
+        <select id="gTend" aria-label="Tendência"><option value="">Qualquer tendência</option><option value="sobe">Progredindo</option><option value="estavel">Estável</option><option value="cai">Caindo</option></select>
+        <select id="gOrdem" aria-label="Ordenar por">
+          <option value="ano">Ordenar: produção do ano</option>
+          <option value="mes">Ordenar: produção do mês</option>
+          <option value="tend">Ordenar: tendência</option>
+          <option value="dias">Ordenar: dias sem venda</option>
+          <option value="ret">Ordenar: retenção do mês</option>
+          <option value="nome">Ordenar: nome</option>
+        </select>
+      </div>
+      <div class="barra-tabela"><span class="muted small" id="gContagem"></span></div>
+      <div class="card tabela-card">
+        <div class="scroll"><table class="tabela ger" id="gerTabela"></table></div>
+      </div>
+      <p class="muted small" style="margin-top:10px">Tendência: produção dos últimos 3 meses fechados comparada aos 3 anteriores (acima de +10% progredindo, abaixo de −10% caindo). Clique num representante para abrir a ficha completa no Simulador Qualy.</p>
+    </div>
+  </section>
+
   <!-- PAINEL -->
   <section id="tela-painel" data-tela="painel">
     <div class="vazio card" id="painelVazio" hidden>
