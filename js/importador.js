@@ -193,7 +193,8 @@
     if (!h || !h.cab.includes('real') || !h.cab.includes('datacontabilizacao')) return null;
     const col = n => { const i = h.cab.indexOf(norm(n)); return i >= 0 ? i : null; };
     const cReal = col('REAL'), cData = col('DATA CONTABILIZAÇÃO'), cId = col('CÓD COMISSIONADO');
-    const soma = new Map(), cadastro = new Map(), meses = new Set(), anos = new Set();
+    const soma = new Map(), qtd = new Map(), cadastro = new Map(), meses = new Set(), anos = new Set();
+    const cQtd = col('QTDE');
     let linhas = 0, semData = 0;
     for (let i = h.linha + 1; i < aoa.length; i++) {
       const row = aoa[i] || [];
@@ -206,8 +207,9 @@
       if (!cadastro.has(id)) cadastro.set(id, lerCadastroBI(row, col));
       const k = id + '|' + am.ano + '|' + am.mes;
       soma.set(k, (soma.get(k) || 0) + (numero(row[cReal]) || 0));
+      qtd.set(k, (qtd.get(k) || 0) + (cQtd === null ? 1 : (numero(row[cQtd]) || 1)));
     }
-    return { tipo: 'producao', linhas, semData, soma, cadastro, meses: Array.from(meses).sort((a, b) => a - b), anos: Array.from(anos) };
+    return { tipo: 'producao', linhas, semData, soma, qtd, cadastro, meses: Array.from(meses).sort((a, b) => a - b), anos: Array.from(anos) };
   }
 
   // Retenção: crédito das cotas que não pesam ÷ crédito total da janela, por comissionado

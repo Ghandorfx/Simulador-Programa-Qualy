@@ -216,8 +216,8 @@
       : `<div class="kpi"><i class="ti ti-${icone}" aria-hidden="true"></i><b>${v}</b><span>${t}</span></div>`;
     const stat = (icone, v, t) => `<div class="stat"><i class="ti ti-${icone}" aria-hidden="true"></i><div><b>${v}</b><span>${t}</span></div></div>`;
     $('#resumoStats').innerHTML = stat('users', fmtN.format(regs.length), 'parceiros') +
-      (mpP ? stat('cash', brl(prodMes), `produção de ${M.MESES[mpP - 1].toLowerCase()} até agora`) : '') +
-      (comDet ? `<a class="stat stat-link" href="#retencao" title="Abrir a página de retenção da carteira"><i class="ti ti-shield-check" aria-hidden="true"></i><div><b>${pct(retido / cred)}</b><span>retenção da carteira · ver cotas</span></div></a>` : '');
+      (mpP ? `<button type="button" class="stat stat-link" data-janela="producao" title="Ver a evolução dia a dia"><i class="ti ti-cash" aria-hidden="true"></i><div><b>${brl(prodMes)}</b><span>produção de ${M.MESES[mpP - 1].toLowerCase()} até agora · dia a dia</span></div></button>` : '') +
+      (comDet ? `<button type="button" class="stat stat-link" data-janela="retencao" title="Ver a evolução dia a dia"><i class="ti ti-shield-check" aria-hidden="true"></i><div><b>${pct(retido / cred)}</b><span>retenção da carteira · dia a dia</span></div></button>` : '');
     $('#kpis').innerHTML =
       kpi('trending-up', fmtN.format(sobe), 'sobem de categoria', 'sobe') + kpi('trending-down', fmtN.format(cai), 'caem de categoria', 'cai') +
       (ciclo === 2 ? kpi('plane', fmtN.format(int), 'viagem internacional', 'int') + kpi('map-pin', fmtN.format(nac), 'viagem nacional', 'nac') + kpi('car', fmtN.format(carro), 'elegíveis ao veículo', 'carro') : '');
@@ -366,6 +366,70 @@
     $('#fichaCorpo').scrollTop = 0;
     $('#fichaFechar').focus();
   }
+
+  /* ---------- Janelas de acompanhamento diário ---------- */
+  const diaSemana = data => { const [a, m, d] = data.split('-').map(Number); const dt = new Date(a, m - 1, d); return dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '') + ', ' + dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }); };
+  async function abrirJanela(tipo, dataBase) {
+    const fotos = (await A.ler('diario')) || [];
+    const corpo = $('#janelaCorpo');
+    $('#janelaTitulo').textContent = tipo === 'producao' ? 'Produção dia a dia' : 'Retenção dia a dia';
+    $('#janela').hidden = false; $('#janelaFundo').hidden = false;
+    if (fotos.length < 2) {
+      corpo.innerHTML = `<p class="muted">O comparativo aparece a partir da próxima importação dos extratos do BI. A cada dia importado, o site guarda uma foto da produção e da retenção para comparar com o dia anterior.</p>${tipo === 'retencao' ? '<p><a class="btn" href="#retencao">Abrir página de retenção</a></p>' : ''}`;
+      return;
+    }
+    const atual = fotos[fotos.length - 1];
+    const anteriores = fotos.slice(0, -1).reverse();
+    const ant = anteriores.find(f => f.data === dataBase) || anteriores[0];
+    const seletor = `<label class="campo-linha" style="margin:0 0 12px">Comparar ${diaSemana(atual.data)} com
+      <select id="janelaBase">${anteriores.map(f => `<option value="${f.data}" ${f.data === ant.data ? 'selected' : ''}>${diaSemana(f.data)}</option>`).join('')}</select></label>`;
+    const mesmoMes = ant.mes === atual.mes;
+    const aviso = mesmoMes ? '' : `<p class="nota alerta">Os dois dias são de meses diferentes (${M.MESES[ant.mes - 1]} e ${M.MESES[atual.mes - 1]}): a comparação de produção não é direta.</p>`;
+    const ids = Array.from(new Set([...Object.keys(ant.parceiros), ...Object.keys(atual.parceiros)]));
+    const nome = id => (atual.parceiros[id] || ant.parceiros[id]).nome;
+    const dif = (v, fmt) => v > 1e-9 ? `<span class="seta sobe">+${fmt(v)}</span>` : v < -1e-9 ? `<span class="seta cai">−${fmt(-v)}</span>` : '<span class="muted">=</span>';
+    if (tipo === 'producao') {
+      const tot = f => Object.values(f.parceiros).reduce((t, p) => t + (p.p || 0), 0);
+      const totQ = f => Object.values(f.parceiros).some(p => p.q === null) ? null : Object.values(f.parceiros).reduce((t, p) => t + (p.q || 0), 0);
+      const ta = tot(ant), tb = tot(atual), qa = totQ(ant), qb = totQ(atual);
+      const linhas = ids.map(id => { const a = ant.parceiros[id] || { p: 0, q: 0 }, b = atual.parceiros[id] || { p: 0, q: 0 }; return { id, a, b, d: (b.p || 0) - (a.p || 0), dq: a.q === null || b.q === null ? null : (b.q || 0) - (a.q || 0) }; }).filter(x => Math.abs(x.d) > 1e-6 || (x.dq || 0) !== 0).sort((x, y) => y.d - x.d);
+      corpo.innerHTML = seletor + aviso + `<div class="dia-comp">
+          <div><span>${diaSemana(ant.data)}</span><b>${brl(ta)}</b>${qa !== null ? `<small>${fmtN.format(qa)} cotas</small>` : ''}</div>
+          <i class="ti ti-arrow-right" aria-hidden="true"></i>
+          <div><span>${diaSemana(atual.data)}</span><b>${brl(tb)}</b>${qb !== null ? `<small>${fmtN.format(qb)} cotas</small>` : ''}</div>
+          <div class="dia-delta"><span>Diferença</span><b>${dif(tb - ta, brl)}</b>${qa !== null && qb !== null ? `<small>${qb - qa >= 0 ? '+' : '−'}${Math.abs(qb - qa)} cotas</small>` : ''}</div></div>
+        <h4>${linhas.length ? 'Quem mudou a produção' : 'Nenhum parceiro mudou a produção entre os dois dias.'}</h4>
+        ${linhas.length ? `<div class="scroll"><table class="tabela mini"><thead><tr><th>Parceiro</th><th class="num">${diaSemana(ant.data)}</th><th class="num">${diaSemana(atual.data)}</th><th class="num">Diferença</th><th class="num">Cotas</th></tr></thead><tbody>
+          ${linhas.map(x => `<tr><td>${esc(nome(x.id))}</td><td class="num">${brl(x.a.p)}</td><td class="num">${brl(x.b.p)}</td><td class="num">${dif(x.d, brl)}</td><td class="num">${x.dq === null ? '—' : (x.dq > 0 ? '+' : x.dq < 0 ? '−' : '') + Math.abs(x.dq)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${qa === null ? '<p class="nota">A quantidade de cotas aparece a partir das próximas importações.</p>' : ''}`;
+    } else {
+      const ret = f => { let c = 0, r = 0; for (const p of Object.values(f.parceiros)) if (p.c) { c += p.c; r += p.r; } return c ? { c, r, i: r / c } : null; };
+      const ra = ret(ant), rb = ret(atual);
+      const pp = v => (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' p.p.';
+      const linhas = ids.map(id => { const a = ant.parceiros[id], b = atual.parceiros[id]; const ia = a && a.c ? a.r / a.c : null, ib = b && b.c ? b.r / b.c : null; return { id, ia, ib, d: ia !== null && ib !== null ? ib - ia : null }; }).filter(x => x.d !== null && Math.abs(x.d) > 1e-9).sort((x, y) => y.d - x.d);
+      const saiu = [], entrou = [];
+      for (const id of ids) {
+        const a = ant.parceiros[id], b = atual.parceiros[id];
+        if (!a || !b || !a.pes || !b.pes) continue;
+        const ka = new Set(a.pes.map(x => x.k)), kb = new Set(b.pes.map(x => x.k));
+        a.pes.filter(x => !kb.has(x.k)).forEach(x => saiu.push({ id, ...x }));
+        b.pes.filter(x => !ka.has(x.k)).forEach(x => entrou.push({ id, ...x }));
+      }
+      const tabCotas = (lista, titulo, vazio) => `<h4>${titulo} · ${lista.length}${lista.length ? ` (${brl(lista.reduce((t, x) => t + x.cr, 0))})` : ''}</h4>` + (lista.length ? `<div class="scroll"><table class="tabela mini"><thead><tr><th>Parceiro</th><th>Grupo/cota</th><th>Cliente</th><th>Tipo</th><th class="num">Crédito</th></tr></thead><tbody>${lista.sort((x, y) => y.cr - x.cr).map(x => `<tr><td>${esc(nome(x.id))}</td><td class="nowrap">${esc(x.g)}</td><td>${esc(x.cli)}</td><td>${x.t === 'c' ? 'cancelada' : 'atraso'}</td><td class="num">${brl(x.cr)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted small">${vazio}</p>`);
+      const temPes = ids.some(id => ant.parceiros[id] && ant.parceiros[id].pes);
+      corpo.innerHTML = seletor + `<div class="dia-comp">
+          <div><span>${diaSemana(ant.data)}</span><b>${ra ? pct(ra.i) : '—'}</b></div>
+          <i class="ti ti-arrow-right" aria-hidden="true"></i>
+          <div><span>${diaSemana(atual.data)}</span><b>${rb ? pct(rb.i) : '—'}</b></div>
+          <div class="dia-delta"><span>Diferença</span><b>${ra && rb ? dif(rb.i - ra.i, pp) : '—'}</b></div></div>
+        <h4>${linhas.length ? 'Retenção por parceiro que mudou' : 'Nenhum parceiro mudou a retenção entre os dois dias.'}</h4>
+        ${linhas.length ? `<div class="scroll"><table class="tabela mini"><thead><tr><th>Parceiro</th><th class="num">${diaSemana(ant.data)}</th><th class="num">${diaSemana(atual.data)}</th><th class="num">Diferença</th></tr></thead><tbody>${linhas.map(x => `<tr><td>${esc(nome(x.id))}</td><td class="num">${pct(x.ia)}</td><td class="num">${pct(x.ib)}</td><td class="num">${dif(x.d, pp)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${temPes ? tabCotas(saiu, 'Cotas recuperadas (saíram do pesando)', 'Nenhuma cota saiu do pesando.') + tabCotas(entrou, 'Cotas que passaram a pesar', 'Nenhuma cota nova pesando.') : '<p class="nota">A lista de cotas recuperadas aparece quando os dois dias tiverem o extrato de retenção com as cotas.</p>'}
+        <p style="margin-top:14px"><a class="btn" href="#retencao">Abrir página de retenção</a></p>`;
+    }
+    const sel = $('#janelaBase'); if (sel) sel.onchange = () => abrirJanela(tipo, sel.value);
+  }
+  function fecharJanela() { $('#janela').hidden = true; $('#janelaFundo').hidden = true; }
 
   /* ---------- Página de retenção da carteira ---------- */
   const chaveCota = (r, x) => r.id + '|' + (x.idCota || `${x.grupo}/${x.cota}/${x.versao}`);
@@ -894,6 +958,8 @@
       for (const r of regs) {
         if (!coberto(r)) continue;
         r.prod[mes - 1] = pend.producao.soma.get(r.id + '|' + ano + '|' + mes) || 0;
+        if (!Array.isArray(r.qtd)) r.qtd = Array(12).fill(null);
+        r.qtd[mes - 1] = pend.producao.qtd.get(r.id + '|' + ano + '|' + mes) || 0;
       }
     }
     if (pend.retencao) {
@@ -954,15 +1020,47 @@
     $('#previa').hidden = false;
   }
 
+  /* ---------- Fotos diárias (comparativo de um dia para o outro) ---------- */
+  const diaLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function fotoDaBase(base, quando) {
+    const mes = base.mesParcial;
+    if (!mes) return null;
+    const parceiros = {};
+    for (const r of base.registros) {
+      const p = r.prod[mes - 1], d = r.retDet;
+      if (p === null && !d) continue;
+      parceiros[r.id] = {
+        nome: r.nome, p: p || 0, q: Array.isArray(r.qtd) ? r.qtd[mes - 1] : null,
+        c: d ? d.credito : null, r: d ? d.retido : null,
+        pes: d ? d.cotas.filter(x => x.pesa).map(x => ({ k: x.idCota || `${x.grupo}/${x.cota}/${x.versao}`, g: `${x.grupo}/${x.cota}`, cli: x.consorciado, cr: x.credito, t: /^CANCELAD/i.test(x.situacao) ? 'c' : 'a' })) : null
+      };
+    }
+    return { data: diaLocal(quando), em: quando.toISOString(), mes, parceiros };
+  }
+  async function gravarFotos(baseAntes, baseDepois, agora) {
+    let fotos = (await A.ler('diario')) || [];
+    if (baseAntes.atualizadoBI && baseAntes.mesParcial) {
+      const dAntes = new Date(baseAntes.atualizadoBI);
+      if (!fotos.some(f => f.data === diaLocal(dAntes))) { const f = fotoDaBase(baseAntes, dAntes); if (f) fotos.push(f); }
+    }
+    const nova = fotoDaBase(baseDepois, agora);
+    if (nova) fotos = fotos.filter(f => f.data !== nova.data).concat(nova);
+    fotos.sort((a, b) => a.data.localeCompare(b.data));
+    fotos = fotos.slice(-90);
+    await A.gravar('diario', fotos);
+  }
+
   async function confirmarBI(pend) {
     const gn = $('#impGn').value, mes = +$('#impMes').value;
     const r = aplicarBI(pend, gn, mes);
     const agora = new Date();
+    const baseAntes = estado.base;
     estado.base = Object.assign({}, estado.base, { registros: r.regs, arquivo: pend.arquivos.join(' + '), importadoEm: agora.toISOString(), mesParcial: mes, atualizadoBI: agora.toISOString() });
     estado.prefs.gn = gn;
     estado.historico.unshift({ quando: agora.toISOString(), arquivo: pend.arquivos.join(' + '), linhas: r.cobertos, modo: 'bi', total: r.regs.length, gn, mes });
     estado.historico = estado.historico.slice(0, 30);
     await Promise.all([A.gravar('base', estado.base), A.gravar('historico', estado.historico), A.gravar('prefs', estado.prefs)]);
+    try { await gravarFotos(baseAntes, estado.base, agora); } catch (e) { /* o comparativo diário é opcional */ }
     estado.pendente = null; $('#previa').hidden = true; $('#arquivo').value = '';
     recalcular(); renderHistorico();
     msg($('#impMsg'), `Mês de ${M.MESES[mes - 1].toLowerCase()} atualizado: ${fmtN.format(r.cobertos)} comissionados${r.novos.length ? `, ${r.novos.length} novo(s)` : ''}.`, 'ok');
@@ -1161,6 +1259,11 @@
   }
   $('#retImprimir').addEventListener('click', () => imprimirRetencao(false));
   $('#rImprimirLista').addEventListener('click', () => imprimirRetencao(true));
+  $('#resumoStats').addEventListener('click', e => { const b = e.target.closest('[data-janela]'); if (b) abrirJanela(b.dataset.janela); });
+  $('#janelaFechar').addEventListener('click', fecharJanela);
+  $('#janelaFundo').addEventListener('click', fecharJanela);
+  $('#janelaCorpo').addEventListener('click', e => { if (e.target.closest('a[href="#retencao"]')) fecharJanela(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#janela').hidden) fecharJanela(); });
   $('#kpis').addEventListener('click', e => { const b = e.target.closest('[data-lista]'); if (b) abrirLista(b.dataset.lista); });
   $('#fichaVoltar').addEventListener('click', () => {
     if (estado.modoRecuperacao && estado.fichaId) { const id = estado.fichaId; abrirFicha(id); return; }
