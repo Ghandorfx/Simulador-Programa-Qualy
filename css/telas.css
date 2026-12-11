@@ -281,3 +281,17 @@ button.stat-link { border: 0; color: inherit; font: inherit; text-align: left; c
 button.link { border: 0; background: none; color: var(--green-2); font: inherit; text-decoration: underline; cursor: pointer; padding: 0 }
 #gerKpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)) }
 @media (max-width: 600px) { #gerKpis { grid-template-columns: 1fr 1fr } #gerKpis .stat b { font-size: 16px } #gerKpis .stat i { display: none } }
+
+/* Evolução da classificação */
+.evo { display: flex; gap: 2px; margin-top: 8px }
+.evo-m { width: 11px; height: 11px; border-radius: 3px; background: var(--cor) }
+.evo-m.evo-vazio { background: var(--line) }
+.evo-m.ciclo2 { margin-left: 4px }
+.evo-m.sobe { box-shadow: 0 -3px 0 0 var(--ok) } .evo-m.cai { box-shadow: 0 3px 0 0 var(--danger) }
+.evo-txt { display: block; font-size: 12px; font-weight: 700; margin-top: 4px; white-space: nowrap } .evo-txt.sobe { color: var(--ok) } .evo-txt.cai { color: var(--danger) }
+.alertas button.al-bom { color: #b7f5d6; background: rgba(47,208,138,.18) } .alertas button.al-bom:hover { background: rgba(47,208,138,.3) }
+.evo-linha { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 12px }
+.evo-cel { background: var(--bg); border-top: 4px solid var(--cor); border-radius: 6px; padding: 6px 8px; font-size: 12px }
+.evo-cel span { display: block; color: var(--muted) } .evo-cel b { display: block; font-size: 13px }
+.evo-cel em { display: block; font-style: normal; font-weight: 700; font-size: 11px } .evo-cel em.sobe { color: var(--ok) } .evo-cel em.cai { color: var(--danger) }
+.evo-cel.ciclo2 { grid-column-start: 1 }

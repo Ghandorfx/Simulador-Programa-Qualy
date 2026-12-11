@@ -413,6 +413,35 @@
     }).join('')}</svg>`;
   }
 
+  // Classificação do ciclo no fechamento de cada mês já fechado (1º ciclo jan–jun, 2º ciclo jul–dez)
+  function evolucao(r) {
+    const u = ultimo(), regras = estado.regras, meses = [];
+    for (let m = 1; m <= u; m++) {
+      const c = M.calcular(r, regras, m);
+      const per = m <= 6 ? c.c1 : c.c2;
+      meses.push({ mes: m, ciclo: m <= 6 ? 1 : 2, classe: per.classe, indice: per.indice, qualy: per.mediaQualy, ret: per.mediaRetencao });
+    }
+    // Mudanças dentro do mesmo ciclo
+    const mudancas = [];
+    for (let i = 1; i < meses.length; i++) {
+      const a = meses[i - 1], b = meses[i];
+      if (a.ciclo === b.ciclo && a.indice !== b.indice) mudancas.push({ mes: b.mes, de: a.classe, para: b.classe, sobe: b.indice > a.indice });
+    }
+    // Resultado do ciclo atual: primeiro mês fechado do ciclo × último
+    const doCiclo = meses.filter(x => x.ciclo === (u <= 6 ? 1 : 2));
+    const ini = doCiclo[0], fim = doCiclo[doCiclo.length - 1];
+    return { meses, mudancas, ini, fim, saldo: ini && fim ? fim.indice - ini.indice : 0 };
+  }
+  function faixaEvolucao(ev) {
+    const cats = estado.regras.categorias;
+    return `<div class="evo" aria-label="Classificação no fechamento de cada mês">${Array.from({ length: 12 }, (_, i) => {
+      const x = ev.meses[i];
+      if (!x) return `<span class="evo-m evo-vazio" title="${M.MESES[i]}: a apurar"></span>`;
+      const ant = ev.meses[i - 1], mudou = ant && ant.ciclo === x.ciclo && ant.indice !== x.indice;
+      return `<span class="evo-m${i === 6 ? ' ciclo2' : ''}${mudou ? (x.indice > ant.indice ? ' sobe' : ' cai') : ''}" style="--cor:${cor(cats[x.indice].nome)}" title="${M.MESES[i]}: ${esc(x.classe)}"></span>`;
+    }).join('')}</div>`;
+  }
+
   function linhaGerencial(r) {
     const c = estado.calc.get(r.id), u = ultimo(), mp = parcial(), cats = estado.regras.categorias;
     const s1 = r.prod.slice(0, 6).reduce((t, v) => t + (v || 0), 0), s2 = r.prod.slice(6).reduce((t, v) => t + (v || 0), 0);
@@ -421,7 +450,7 @@
     const mov = movimento(c);
     const iAtual = c.atual.indice;
     const objetivo = mov === 'cai' ? { tipo: 'manter', txt: `Manter ${r.vigente}` } : iAtual + 1 < cats.length ? { tipo: 'subir', txt: `Subir p/ ${cats[iAtual + 1].nome}` } : { tipo: 'manter', txt: 'Manter Top Team' };
-    return { r, c, s1, s2, ano: s1 + s2, mes: mp ? (r.prod[mp - 1] || 0) : 0, at, td, retMes, objetivo };
+    return { r, c, s1, s2, ano: s1 + s2, mes: mp ? (r.prod[mp - 1] || 0) : 0, at, td, retMes, objetivo, ev: evolucao(r) };
   }
 
   function renderGerencial() {
@@ -465,7 +494,9 @@
     if (caindo) al.push(`<button type="button" data-alerta="caiqualy"><i class="ti ti-trending-down" aria-hidden="true"></i>${caindo} caindo de categoria no Qualy</button>`);
     const tendCai = L.filter(x => x.td.id === 'cai').length;
     if (tendCai) al.push(`<button type="button" data-alerta="tendcai"><i class="ti ti-arrow-down-right" aria-hidden="true"></i>${tendCai} com produção caindo</button>`);
-    $('#gerAtividade').insertAdjacentHTML('beforebegin', '');
+    const evoluiram = L.filter(x => x.ev.saldo > 0), regrediram = L.filter(x => x.ev.saldo < 0);
+    if (evoluiram.length) al.unshift(`<button type="button" class="al-bom" data-alerta="evoluiu"><i class="ti ti-trending-up" aria-hidden="true"></i>${evoluiram.length} ${evoluiram.length === 1 ? "subiu" : "subiram"} de categoria ao longo do ciclo</button>`);
+    if (regrediram.length) al.push(`<button type="button" data-alerta="regrediu"><i class="ti ti-arrow-down" aria-hidden="true"></i>${regrediram.length} ${regrediram.length === 1 ? "caiu" : "caíram"} de categoria ao longo do ciclo</button>`);
     $('#gerAlertas').innerHTML = al.length ? al.join('') : '<span class="muted small">Nenhum alerta na carteira.</span>';
     if (!$('#gAtiv').options.length || $('#gAtiv').options.length < 2) $('#gAtiv').innerHTML = '<option value="">Qualquer atividade</option>' + ATIV.map(a => `<option value="${a.id}">${a.nome}</option>`).join('');
 
@@ -479,6 +510,8 @@
       if (fa === 'ret70' && !(x.retMes !== null && x.retMes !== undefined && x.retMes < 0.70 && x.ano > 0)) return false;
       if (fa === 'caiqualy' && movimento(x.c) !== 'cai') return false;
       if (fa === 'tendcai' && x.td.id !== 'cai') return false;
+      if (fa === 'evoluiu' && !(x.ev.saldo > 0)) return false;
+      if (fa === 'regrediu' && !(x.ev.saldo < 0)) return false;
       return true;
     });
     const chave = { ano: x => x.ano, mes: x => x.mes, tend: x => x.td.v, dias: x => x.at.dias === null ? Infinity : x.at.dias, ret: x => x.retMes ?? -1 };
@@ -499,7 +532,7 @@
           <td class="num">${kv('1º sem', brl(x.s1))}${kv('2º sem', brl(x.s2))}${kv('Ano', brl(x.ano), true)}</td>
           <td class="num">${kv(mp ? M.MESES_CURTOS[mp - 1].toLowerCase() : 'mês', pct(x.retMes))}${kv('1º sem', pct(c.c1.mediaRetencao))}${kv('2º sem', pct(c.c2 ? c.c2.mediaRetencao : null))}${kv('Ano', pct(c.anual.mediaRetencao), true)}</td>
           <td><span class="tend tend-${td.id}">${seta}${esc(td.id === 'sobe' ? 'Progredindo' : td.id === 'cai' ? 'Caindo' : td.id === 'estavel' ? 'Estável' : 'Sem vendas')}</span><small class="muted" style="display:block;margin-top:4px">${esc(td.txt)}</small></td>
-          <td><div class="qualy-mini">${selo(cats[c.indiceCiclo1].nome)}<i class="ti ti-arrow-right" aria-hidden="true"></i>${selo(c.atual.classe)}</div><span class="obj obj-${x.objetivo.tipo}">${esc(x.objetivo.txt)}</span></td>
+          <td><div class="qualy-mini">${selo(cats[c.indiceCiclo1].nome)}<i class="ti ti-arrow-right" aria-hidden="true"></i>${selo(c.atual.classe)}</div>${faixaEvolucao(x.ev)}${x.ev.saldo ? `<small class="evo-txt ${x.ev.saldo > 0 ? 'sobe' : 'cai'}">${x.ev.saldo > 0 ? '▲' : '▼'} ${esc(x.ev.ini.classe)} → ${esc(x.ev.fim.classe)} (${M.MESES_CURTOS[x.ev.ini.mes - 1].toLowerCase()}–${M.MESES_CURTOS[x.ev.fim.mes - 1].toLowerCase()})</small>` : ''}<span class="obj obj-${x.objetivo.tipo}">${esc(x.objetivo.txt)}</span></td>
         </tr>`;
       }).join('') + '</tbody>';
   }
@@ -812,6 +845,16 @@
           ${box('Qualy parcial', brl(qParc))}
           ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, pn.falta ? `faltam ${brl(pn.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pctMin(pn.s.retencaoNecessaria)} de retenção`) : box('Próximo nível', esc(pn.texto))}
         </div></div>`;
+    }
+
+    // Evolução da classificação mês a mês
+    const ev = evolucao(r);
+    if (ev.meses.length) {
+      h += `<div class="card"><h3>Evolução da classificação</h3>
+        <p class="muted small">Classificação do ciclo no fechamento de cada mês, pelas médias acumuladas até aquele mês. Em julho começa o 2º ciclo.</p>
+        <div class="evo-linha">${ev.meses.map((x, i) => { const ant = ev.meses[i - 1], mud = ant && ant.ciclo === x.ciclo && ant.indice !== x.indice; return `<div class="evo-cel${i === 6 ? ' ciclo2' : ''}" style="--cor:${cor(x.classe)}"><span>${M.MESES_CURTOS[x.mes - 1]}</span><b>${esc(x.classe)}</b>${mud ? `<em class="${x.indice > ant.indice ? 'sobe' : 'cai'}">${x.indice > ant.indice ? '▲ subiu' : '▼ caiu'}</em>` : ''}</div>`; }).join('')}</div>
+        ${ev.mudancas.length ? `<ul class="checks">${ev.mudancas.map(m => `<li class="${m.sobe ? 'ok' : 'nao'}"><span>${M.MESES[m.mes - 1]}: ${m.sobe ? 'subiu' : 'caiu'} de <b>${esc(m.de)}</b> para <b>${esc(m.para)}</b></span></li>`).join('')}</ul>` : '<p class="muted small">Sem mudança de categoria dentro dos ciclos.</p>'}
+      </div>`;
     }
 
     // Gráfico mensal
