@@ -960,6 +960,8 @@
         r.prod[mes - 1] = pend.producao.soma.get(r.id + '|' + ano + '|' + mes) || 0;
         if (!Array.isArray(r.qtd)) r.qtd = Array(12).fill(null);
         r.qtd[mes - 1] = pend.producao.qtd.get(r.id + '|' + ano + '|' + mes) || 0;
+        const uv = pend.producao.ultimaVenda.get(r.id);
+        if (uv && (!r.ultimaVenda || uv > r.ultimaVenda)) r.ultimaVenda = uv;
       }
     }
     if (pend.retencao) {
@@ -998,13 +1000,20 @@
       ['Retenção', pend.retencao ? `${fmtN.format(pend.retencao.linhas)} cotas na janela` : 'não enviado'],
       ['Comissionados no extrato', fmtN.format(cad.size)]
     ];
-    if (pend.producao && pend.producao.meses.length > 1) fatos.push(['Meses na produção', pend.producao.meses.map(m => M.MESES_CURTOS[m - 1]).join(', ')]);
+    if (pend.producao) fatos.push(['Mês pela data de pagamento', pend.producao.meses.map(m => M.MESES_CURTOS[m - 1]).join(', ')]);
     $('#previaFatos').innerHTML = fatos.map(([t, v]) => `<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`).join('');
     const avisos = [];
     const comHistorico = estado.base.registros.filter(r => r.prod.some((v, i) => v !== null && i < 11)).length;
     if (!comHistorico) avisos.push('A base está sem histórico (janeiro a novembro). Sem ele, todos aparecem como Qualifying. Importe antes a base completa (planilha do simulador ou modelo) e depois os extratos.');
     if (!pend.producao) avisos.push('Só a retenção foi enviada: a produção do mês fica como está.');
     if (!pend.retencao) avisos.push('Só a produção foi enviada: a retenção do mês fica como está.');
+    if (pend.producao && pend.producao.criterio !== 'pagamento') avisos.push('O extrato de produção não tem a coluna DATA PAGAMENTO: o mês foi definido pela data de contabilização.');
+    if (pend.producao) {
+      const mesSel = +$('#impMes').value || mesSug;
+      let fora = 0, foraQ = 0;
+      for (const [k, v] of pend.producao.soma) { const [, a, m] = k.split('|'); if (+a !== ano || +m !== mesSel) { fora += v; foraQ += pend.producao.qtd.get(k) || 0; } }
+      if (foraQ) avisos.push(`${foraQ} cota(s) do extrato (${brl(fora)}) foram pagas em outro mês e não entram em ${M.MESES[mesSel - 1].toLowerCase()}: os meses fechados não são alterados.`);
+    }
     if (pend.producao && pend.producao.semData) avisos.push(`${pend.producao.semData} linha(s) de produção sem data de contabilização foram ignoradas.`);
     if (pend.producao && !pend.producao.anos.includes(ano)) avisos.push(`A produção não tem lançamentos de ${ano}, ano configurado em Regras.`);
     $('#previaAvisos').innerHTML = avisos.length ? `<div class="avisos"><ul>${avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></div>` : '';

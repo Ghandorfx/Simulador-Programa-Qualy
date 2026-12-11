@@ -6,7 +6,7 @@ Simulador do Programa Qualy em página web: classificação semestral e anual, s
 
 1. Abra o site e vá em **Importar dados**.
 2. **Base completa:** envie a planilha do simulador (`.xlsm`/`.xlsx`, aba **Tabela Resumo**) ou o **modelo de importação** (disponível para download na mesma tela). Confira a pré-visualização, escolha se substitui ou atualiza a base e confirme.
-3. **Atualização diária:** envie juntos os extratos de **Produção** e **Retenção** do BI (mês atual). O site soma a produção do mês (coluna REAL, pela data de contabilização) e calcula a retenção de cada comissionado (crédito das cotas que não pesam ÷ crédito total), atualiza o mês em andamento, inclui comissionados novos e mostra o que mudou desde a última importação.
+3. **Atualização diária:** envie juntos os extratos de **Produção** e **Retenção** do BI (mês atual). O site soma a produção do mês (coluna REAL, pelo mês da data de pagamento) e calcula a retenção de cada comissionado (crédito das cotas que não pesam ÷ crédito total), atualiza o mês em andamento, inclui comissionados novos e mostra o que mudou desde a última importação.
 4. No **Painel**, use a busca e os filtros (GN, bandeira, canal, classificação, movimento) e clique em um comissionado para abrir a ficha completa.
 5. Em **Regras**, ajuste faixas e parâmetros do programa quando houver mudança no regulamento.
 

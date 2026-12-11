@@ -190,9 +190,12 @@
   // Produção: soma da coluna REAL por comissionado e mês de contabilização
   function lerProducaoBI(aoa) {
     const h = cabecalhoBI(aoa);
-    if (!h || !h.cab.includes('real') || !h.cab.includes('datacontabilizacao')) return null;
+    if (!h || !h.cab.includes('real') || !(h.cab.includes('datapagamento') || h.cab.includes('datacontabilizacao'))) return null;
     const col = n => { const i = h.cab.indexOf(norm(n)); return i >= 0 ? i : null; };
-    const cReal = col('REAL'), cData = col('DATA CONTABILIZAÇÃO'), cId = col('CÓD COMISSIONADO');
+    // O mês da produção é o da DATA PAGAMENTO (1ª parcela paga), critério oficial do programa
+    const cReal = col('REAL'), cData = col('DATA PAGAMENTO') ?? col('DATA CONTABILIZAÇÃO'), cId = col('CÓD COMISSIONADO');
+    const cPag = col('DATA PAGAMENTO'), cAloc = col('DATA ALOCAÇÃO');
+    const ultimaVenda = new Map();
     const soma = new Map(), qtd = new Map(), cadastro = new Map(), meses = new Set(), anos = new Set();
     const cQtd = col('QTDE');
     let linhas = 0, semData = 0;
@@ -202,14 +205,19 @@
       if (!id) continue;
       const am = anoMes(row[cData]);
       if (!am) { semData++; continue; }
+      void cAloc;
       linhas++;
       meses.add(am.mes); anos.add(am.ano);
       if (!cadastro.has(id)) cadastro.set(id, lerCadastroBI(row, col));
       const k = id + '|' + am.ano + '|' + am.mes;
       soma.set(k, (soma.get(k) || 0) + (numero(row[cReal]) || 0));
       qtd.set(k, (qtd.get(k) || 0) + (cQtd === null ? 1 : (numero(row[cQtd]) || 1)));
+      // Data da última venda (pagamento) por comissionado, para o gerencial
+      const dv = row[cPag !== null ? cPag : cData];
+      const iso = typeof dv === 'number' ? new Date(Date.UTC(1899, 11, 30) + Math.round(dv) * 86400000).toISOString().slice(0, 10) : (String(dv).match(/^\d{4}-\d{2}-\d{2}/) || [''])[0] || (() => { const b = String(dv).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return b ? `${b[3]}-${b[2].padStart(2, '0')}-${b[1].padStart(2, '0')}` : ''; })();
+      if (iso && (!ultimaVenda.has(id) || iso > ultimaVenda.get(id))) ultimaVenda.set(id, iso);
     }
-    return { tipo: 'producao', linhas, semData, soma, qtd, cadastro, meses: Array.from(meses).sort((a, b) => a - b), anos: Array.from(anos) };
+    return { tipo: 'producao', linhas, semData, soma, qtd, ultimaVenda, criterio: cPag !== null ? 'pagamento' : 'contabilização', cadastro, meses: Array.from(meses).sort((a, b) => a - b), anos: Array.from(anos) };
   }
 
   // Retenção: crédito das cotas que não pesam ÷ crédito total da janela, por comissionado
