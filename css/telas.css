@@ -298,3 +298,6 @@ button.link { border: 0; background: none; color: var(--green-2); font: inherit;
 
 .rec-valor{display:block;color:var(--ink);font-size:1rem;white-space:nowrap}
 .rec-cotas{display:block;margin-top:2px;color:var(--muted);font-size:.78rem;white-space:nowrap}
+
+/* Painel do simulador (ficha, recuperação e janela dia a dia) sempre claro */
+#ficha, #janela { color-scheme: light; color: var(--ink) }
