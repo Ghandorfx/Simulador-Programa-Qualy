@@ -393,3 +393,29 @@ button.link { border: 0; background: none; color: var(--green-2); font: inherit;
 .cp-quadro th { text-align: left; vertical-align: top; width: 34%; font-size: 12.5px } .cp-quadro td { font-size: 12.5px }
 .btn.mini { min-height: 34px; padding: 0 12px; font-size: 13px }
 .cp-achado { margin: 10px 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 14.5px }
+
+/* Campanhas em fundo claro: cabeçalho verde, quadros brancos com verde suave */
+body.tela-clara { color-scheme: light; background: #f7faf8 }
+body.tela-clara #tela-campanhas .resumo { background: var(--green); box-shadow: 0 6px 24px rgba(11,59,42,.12) }
+body.tela-clara #tela-campanhas .resumo { border-bottom: 4px solid #7fdcb0 }
+body.tela-clara #tela-campanhas .card, body.tela-clara .cp-card { background: #fff; border-color: #e2ebe5; box-shadow: 0 1px 3px rgba(11,59,42,.06) }
+body.tela-clara #tela-campanhas .card > h3 { color: var(--green); border-left: 4px solid #7fdcb0; padding-left: 10px }
+body.tela-clara .cp-card { border-top: 4px solid #a8e6c8 }
+body.tela-clara .cp-card.uso-exclusiva { border-top-color: #c9c2f0 } body.tela-clara .cp-card.uso-interno { border-top-color: #f6c9a6 } body.tela-clara .cp-card.uso-canal { border-top-color: #a9d8ef }
+body.tela-clara .cp-uso { background: #e6f6ee; color: #1f7a52 }
+body.tela-clara .uso-exclusiva .cp-uso { background: #efedfb; color: #5446b0 }
+body.tela-clara .uso-interno .cp-uso { background: #fdf0e6; color: #a1501a }
+body.tela-clara .uso-canal .cp-uso { background: #e8f4fb; color: #1f6f98 }
+body.tela-clara .cp-card h3, body.tela-clara .cp-fam { color: var(--green) }
+body.tela-clara .cp-fam { padding-bottom: 6px; border-bottom: 2px solid #d5efe2 }
+body.tela-clara .cp-g { background: #f0f5f2; color: #14201a }
+body.tela-clara .cp-g.achou { background: var(--accent); color: #fff }
+body.tela-clara .cp-cart { background: #f0f9f4; border: 1px solid #d5efe2 }
+body.tela-clara .cp-lista.numerada li::before { background: #2fae74 }
+body.tela-clara #tela-campanhas .tag.nac { background: #e6f6ee; color: #1f7a52 }
+body.tela-clara #tela-campanhas .tag.alerta { background: #fde9e7; color: #b3261e }
+body.tela-clara .cp-f { background: #fff; border-color: #dbe6df }
+body.tela-clara .cp-f.on { background: #2fae74; border-color: #2fae74; color: #fff }
+body.tela-clara .cp-busca input { background: #fff; border-color: #dbe6df }
+body.tela-clara .cp-acoes summary { color: #1f7a52 }
+body.tela-clara #campMsg.ok { color: #1f7a52 }

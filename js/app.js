@@ -74,6 +74,7 @@
     if (tela === 'gerencial') renderGerencial();
     if (tela === 'regras') renderRegras();
     if (tela === 'campanhas' && window.Campanhas) window.Campanhas.render();
+    document.body.classList.toggle('tela-clara', tela === 'campanhas');
   }
   window.addEventListener('hashchange', rota);
 
