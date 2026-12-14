@@ -301,3 +301,22 @@ button.link { border: 0; background: none; color: var(--green-2); font: inherit;
 
 /* Painel do simulador (ficha, recuperação e janela dia a dia) sempre claro */
 #ficha, #janela { color-scheme: light; color: var(--ink) }
+
+/* Painel do simulador: topo verde, corpo claro com destaques */
+.ficha .ficha-topo, .janela .janela-topo { background: var(--green); color: #fff; border-bottom: 4px solid #2fd08a }
+.ficha .ficha-topo h2, .janela .janela-topo h3 { color: #fff }
+.ficha .ficha-topo .muted, .janela .janela-topo .muted { color: rgba(255,255,255,.72) }
+.ficha #fichaCodigo { color: #2fd08a; font-weight: 600 }
+.ficha .ficha-topo .btn, .janela .janela-topo .btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.22); color: #fff }
+.ficha .ficha-topo .btn:hover, .janela .janela-topo .btn:hover { background: rgba(255,255,255,.16); border-color: #2fd08a }
+.ficha .ficha-topo .btn.primario { background: #2fd08a; border-color: #2fd08a; color: #06140d }
+.ficha .ficha-corpo, .janela .janela-corpo { background: #edf3ef }
+.ficha .card { border-color: #dbe5de; box-shadow: 0 1px 3px rgba(11,59,42,.06) }
+.ficha .card > h3, .ficha .rec-cab h3 { border-left: 4px solid #0c7a4c; padding-left: 10px; color: var(--green) }
+.ficha .tabela thead th { background: #e3efe8; color: var(--green) }
+.ficha .rec-valor { color: var(--green) }
+@media print {
+  .ficha .ficha-topo { background: #fff; color: #000; border: 0 }
+  .ficha .ficha-topo h2 { color: #000 } .ficha .ficha-topo .muted, .ficha #fichaCodigo { color: #555 }
+  .ficha .ficha-corpo { background: #fff } .ficha .tabela thead th { background: #fff }
+}
