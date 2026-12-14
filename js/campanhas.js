@@ -187,5 +187,10 @@
     return c ? Object.assign({ nome: c.nome }, c.regras) : null;
   }
 
-  global.Campanhas = { iniciar, render, regraReativacao };
+  function regraRetencao() {
+    const c = dados && (dados.campanhas || []).find(x => x.regras && x.regras.tipo === 'retencao');
+    return c ? Object.assign({ nome: c.nome, beneficio: c.beneficio, excecoes: c.excecoes }, c.regras) : null;
+  }
+
+  global.Campanhas = { iniciar, render, regraReativacao, regraRetencao };
 })(window);

@@ -931,6 +931,16 @@
       return `<b class="rec-valor">${brl(q.valor)}</b><small class="rec-cotas">${cotas}</small>`;
     };
     let acumulado = det.retido, marcou = needMes === null || retAtual >= needMes - 1e-9;
+    let acumSolo = det.retido, marcouSolo = marcou;
+    // Campanhas do mês (aba Campanhas): reativação para canceladas e retenção para atrasadas
+    const hojeISO = new Date().toISOString().slice(0, 10);
+    const vale = g => g && (!g.validade || g.validade >= hojeISO) ? g : null;
+    const reat = vale(window.Campanhas && window.Campanhas.regraReativacao()), retc = vale(window.Campanhas && window.Campanhas.regraRetencao());
+    const campCota = x => {
+      if (!reat) return null;
+      if ((x.credito || 0) < (reat.creditoMinimo || 0)) return { t: `fora · abaixo de R$ ${fmtN.format(Math.round((reat.creditoMinimo || 0) / 1000))} mil`, cls: '' };
+      return (x.cancelamento || '') <= (reat.corte || '') ? { t: reat.antesCorte || 'elegível', cls: 'nac' } : { t: reat.depoisCorte || 'elegível', cls: 'int' };
+    };
     const dataBR = d => d ? d.split('-').reverse().join('/') : '—';
     // tipo: 'atraso' | 'cancelada' | 'prevencao'
     const linha = (x, i, tipo) => {
@@ -941,14 +951,24 @@
         const bate = !marcou && nova >= needMes - 1e-9;
         if (bate) marcou = true;
         extra = `<td class="num"><b>${pct(nova)}</b>${bate ? ' <span class="tag nac">meta</span>' : ''}</td>`;
+        if (tipo === 'cancelada') {
+          acumSolo += x.credito;
+          const solo = acumSolo / det.credito, bateS = !marcouSolo && solo >= needMes - 1e-9;
+          if (bateS) marcouSolo = true;
+          extra = `<td class="num"><span class="ac-seq"><b>${pct(nova)}</b>${bate ? ' <span class="tag nac">meta</span>' : ''}</span><span class="ac-solo"><b>${pct(solo)}</b>${bateS ? ' <span class="tag nac">meta</span>' : ''}</span></td>`;
+          if (reat) { const cc = campCota(x); extra = `<td><span class="tag ${cc.cls}">${esc(cc.t)}</span></td>` + extra; }
+        }
       }
       const sit = x.situacao && !/^NORMAL$|^CANCELADO$/i.test(x.situacao) ? ` <span class="tag">${esc(x.situacao.toLowerCase())}</span>` : '';
-      return `<tr><td class="num">${i + 1}</td><td class="nowrap">${esc(x.grupo)}/${esc(x.cota)}<small class="muted" style="display:block">${esc(x.produto.toLowerCase())}</small></td><td>${esc(x.consorciado)}${sit}</td>
+      const num = tipo === 'cancelada' ? `<span class="ac-seq">${i + 1}</span><span class="ac-solo">${i + 1 - atraso.length}</span>` : i + 1;
+      return `<tr><td class="num">${num}</td><td class="nowrap">${esc(x.grupo)}/${esc(x.cota)}<small class="muted" style="display:block">${esc(x.produto.toLowerCase())}</small></td><td>${esc(x.consorciado)}${sit}</td>
         <td class="num">${x.parcelasPagas ?? '—'}</td>
         ${tipo === 'cancelada' ? `<td class="num">${dataBR(x.cancelamento)}</td>` : `${tipo === 'atraso' ? `<td class="num">${x.parcelasAtraso}</td>` : ''}<td class="num">${x.diasAtraso || '—'}</td>`}
         <td class="num">${brl(x.credito)}</td>${extra}</tr>`;
     };
-    const cab = tipo => `<thead><tr><th class="num">#</th><th>Grupo/cota</th><th>Consorciado</th><th class="num">Parc. pagas</th>${tipo === 'cancelada' ? '<th class="num">Cancelada em</th>' : `${tipo === 'atraso' ? '<th class="num">Parc. em atraso</th>' : ''}<th class="num">Dias em atraso</th>`}<th class="num">Crédito</th>${tipo !== 'prevencao' ? `<th class="num">Ret. acumulada</th>` : ''}</tr></thead>`;
+    const cab = tipo => `<thead><tr><th class="num">#</th><th>Grupo/cota</th><th>Consorciado</th><th class="num">Parc. pagas</th>${tipo === 'cancelada' ? '<th class="num">Cancelada em</th>' : `${tipo === 'atraso' ? '<th class="num">Parc. em atraso</th>' : ''}<th class="num">Dias em atraso</th>`}<th class="num">Crédito</th>${tipo === 'cancelada' && reat ? '<th>Campanha</th>' : ''}${tipo !== 'prevencao' ? `<th class="num">Ret. acumulada</th>` : ''}</tr></thead>`;
+    const credA = atraso.reduce((t, x) => t + x.credito, 0), credC = canceladas.reduce((t, x) => t + x.credito, 0);
+    const elegC = reat ? canceladas.filter(x => (x.credito || 0) >= (reat.creditoMinimo || 0)) : [];
     const tabAtraso = atraso.map((x, i) => linha(x, i, 'atraso')).join('');
     const tabCanc = canceladas.map((x, i) => linha(x, atraso.length + i, 'cancelada')).join('');
 
@@ -965,12 +985,18 @@
         ${needMes !== null && needMes <= 1 && creditoRecuperar > 0 ? `<p class="rec-alvo">Para chegar a <b>${pctMin(needMes)}</b> em ${nomeMes}, é preciso tirar do "pesando" <b>${brl(creditoRecuperar)}</b> em crédito${recMes && recMes.n ? `: recuperando as <b>${recMes.n}</b> primeiras cotas da lista abaixo (${recMes.nAtraso === recMes.n ? `${recMes.n} de ${atraso.length} em atraso` : `todas as ${atraso.length} em atraso e ${recMes.n - recMes.nAtraso} cancelada${recMes.n - recMes.nAtraso > 1 ? 's' : ''}`}), que somam ${brl(recMes.soma)}` : ', regularizando atrasos ou reativando canceladas'}.</p>` : needMes !== null && needMes > 1 ? '<p class="rec-alvo ruim">Mesmo recuperando todas as cotas, a meta de retenção do ciclo não é alcançável neste mês.</p>' : '<p class="rec-alvo bom">A retenção atual já atende a meta escolhida.</p>'}
         <p class="nota">Regra considerada: cota cancelada pesa; cota em atraso pesa a partir de 2 parcelas. Recuperar uma cota tira o crédito dela do "pesando".</p>
       </div>
-      <div class="card"><h3>1. Cotas em atraso · ${atraso.length} (${brl(atraso.reduce((t, x) => t + x.credito, 0))})</h3><p class="muted small">Da maior quantidade de parcelas em atraso para a menor. A última coluna mostra a retenção do mês se as cotas forem recuperadas até aquela linha.</p>
+      <div class="card rec-sec rec-sec-atraso"><h3>1. Cotas em atraso · ${atraso.length} (${brl(credA)})</h3>
+        <p class="muted small">Da maior quantidade de parcelas em atraso para a menor. A última coluna mostra a retenção de ${nomeMes} se as cotas forem recuperadas até aquela linha.${atraso.length ? ` Recuperando todas, a retenção vai de <b>${pct(retAtual)}</b> para <b>${pct((det.retido + credA) / det.credito)}</b>.` : ''}</p>
+        ${retc && atraso.length ? `<p class="rec-camp"><b>Campanha ${esc(retc.nome.replace(/\s*–.*$/, ''))}${retc.validade ? ` (até ${dataBR(retc.validade)})` : ''}:</b> ${esc(retc.beneficio)}. Vale para clientes não contemplados; fora: ${esc(retc.excecoes || 'Pontual, Pra Já e Simplificar')}.</p>` : ''}
         ${atraso.length ? `<div class="scroll"><table class="tabela rec">${cab('atraso')}<tbody>${tabAtraso}</tbody></table></div>` : '<p class="muted">Nenhuma cota em atraso pesando.</p>'}</div>
-      <div class="card"><h3>2. Cotas canceladas · ${canceladas.length} (${brl(canceladas.reduce((t, x) => t + x.credito, 0))})</h3><p class="muted small">Cancelamentos mais recentes primeiro, continuando a soma depois das cotas em atraso.</p>
+      <div class="card rec-sec rec-sec-cancelada"><h3>2. Cotas canceladas · ${canceladas.length} (${brl(credC)})</h3>
+        <p class="muted small">Cancelamentos mais recentes primeiro. <span class="ac-seq">A coluna Ret. acumulada continua a soma depois das cotas em atraso.</span><span class="ac-solo">A coluna Ret. acumulada parte da retenção de hoje.</span>${canceladas.length ? ` Reativando todas, a retenção vai de <b>${pct(retAtual)}</b> para <b>${pct((det.retido + credC) / det.credito)}</b>.` : ''}</p>
+        ${reat && canceladas.length ? `<p class="rec-camp"><b>Campanha ${esc(reat.nome.replace(/\s*–.*$/, ''))}${reat.validade ? ` (até ${dataBR(reat.validade)})` : ''}:</b> ${elegC.length} de ${canceladas.length} canceladas têm crédito a partir de ${brl(reat.creditoMinimo)} (${brl(elegC.reduce((t, x) => t + x.credito, 0))}): ${elegC.filter(x => (x.cancelamento || '') <= reat.corte).length} com ${esc((reat.antesCorte || '').toLowerCase())} e ${elegC.filter(x => (x.cancelamento || '') > reat.corte).length} com ${esc((reat.depoisCorte || '').toLowerCase())}. Confirme se a cota não é ${esc(reat.fora || 'Pontual, Pra Já ou Simplificar')} e se há vaga no grupo.</p>` : ''}
         ${canceladas.length ? `<div class="scroll"><table class="tabela rec">${cab('cancelada')}<tbody>${tabCanc}</tbody></table></div>` : '<p class="muted">Nenhuma cota cancelada na janela.</p>'}</div>
-      ${prevencao.length ? `<div class="card"><h3>3. Prevenção · ${prevencao.length} cota(s) com 1 parcela em atraso</h3><p class="muted small">Ainda não pesam, mas passam a pesar se chegarem a 2 parcelas.</p>
+      ${prevencao.length ? `<div class="card rec-sec rec-sec-prevencao"><h3>3. Prevenção · ${prevencao.length} ${prevencao.length === 1 ? 'cota' : 'cotas'} com 1 parcela em atraso (${brl(prevencao.reduce((t, x) => t + x.credito, 0))})</h3><p class="muted small">Ainda não pesam, mas passam a pesar se chegarem a 2 parcelas.</p>
         <div class="scroll"><table class="tabela rec">${cab('prevencao')}<tbody>${prevencao.map((x, i) => linha(x, i, 'prevencao')).join('')}</tbody></table></div></div>` : ''}`;
+    estado.recContagem = { atraso: atraso.length, cancelada: canceladas.length, prevencao: prevencao.length };
+    document.querySelectorAll('#menuImp [data-imp]').forEach(b => { const k = b.dataset.imp; if (k !== 'tudo') { b.disabled = !estado.recContagem[k]; b.querySelector('i').textContent = estado.recContagem[k]; } });
     $('#recAlvo').addEventListener('change', e => renderRecuperacao(r, e.target.value));
     $('#fichaCorpo').scrollTop = 0;
   }
@@ -1654,7 +1680,19 @@
   });
   $('#fichaRecuperacao').addEventListener('click', () => { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) renderRecuperacao(r); });
   $('#fichaMensagem').addEventListener('click', () => { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) abrirMensagem(r); });
-  $('#fichaImprimir').addEventListener('click', () => { try { window.print(); } catch (e) { /* impressão indisponível */ } });
+  $('#fichaImprimir').addEventListener('click', e => {
+    if (!estado.modoRecuperacao) { try { window.print(); } catch (_) { /* impressão indisponível */ } return; }
+    e.stopPropagation(); $('#menuImp').hidden = !$('#menuImp').hidden;
+  });
+  $('#menuImp').addEventListener('click', e => {
+    const b = e.target.closest('[data-imp]'); if (!b || b.disabled) return;
+    $('#menuImp').hidden = true;
+    const t = b.dataset.imp, cls = t === 'tudo' ? [] : ['imp-rec-so', 'imp-rec-' + t];
+    document.body.classList.add(...cls);
+    try { window.print(); } catch (_) { /* impressão indisponível */ }
+    setTimeout(() => document.body.classList.remove('imp-rec-so', 'imp-rec-atraso', 'imp-rec-cancelada', 'imp-rec-prevencao'), 600);
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('#menuImp')) $('#menuImp').hidden = true; });
   $('#fichaCorpo').addEventListener('click', e => {
     const ver = e.target.closest('[data-ver]'); if (ver) { abrirFicha(ver.dataset.ver); return; }
     const plano = e.target.closest('tr[data-plano-prod]');

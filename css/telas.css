@@ -419,3 +419,20 @@ body.tela-clara .cp-f.on { background: #2fae74; border-color: #2fae74; color: #f
 body.tela-clara .cp-busca input { background: #fff; border-color: #dbe6df }
 body.tela-clara .cp-acoes summary { color: #1f7a52 }
 body.tela-clara #campMsg.ok { color: #1f7a52 }
+
+/* Recuperação: menu de impressão por tipo e campanha nas canceladas */
+.imp-wrap { position: relative; display: inline-flex }
+.menu-imp { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; background: #fff; color: #14201a; border: 1px solid #dbe6df; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.2); padding: 6px; display: grid; min-width: 200px }
+.menu-imp button { text-align: left; border: 0; background: transparent; font: inherit; font-size: 14.5px; font-weight: 600; padding: 9px 12px; border-radius: 7px; cursor: pointer; color: inherit; display: flex; justify-content: space-between; gap: 12px }
+.menu-imp button:hover:not(:disabled) { background: #e6f6ee } .menu-imp button:disabled { opacity: .4; cursor: not-allowed }
+.menu-imp i { font-style: normal; color: #5d6b63; font-weight: 500 }
+.ac-solo { display: none }
+.rec-camp { margin: 6px 0 10px; padding: 9px 12px; border-radius: 8px; background: #f0f9f4; border: 1px solid #d5efe2; font-size: 13.5px }
+@media print {
+  .menu-imp { display: none !important }
+  body.imp-rec-atraso .rec-sec-cancelada, body.imp-rec-atraso .rec-sec-prevencao,
+  body.imp-rec-cancelada .rec-sec-atraso, body.imp-rec-cancelada .rec-sec-prevencao,
+  body.imp-rec-prevencao .rec-sec-atraso, body.imp-rec-prevencao .rec-sec-cancelada { display: none !important }
+  body.imp-rec-cancelada .ac-seq { display: none } body.imp-rec-cancelada .ac-solo { display: inline }
+  .rec-camp { background: #fff; border-color: #bbb }
+}
