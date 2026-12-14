@@ -15,7 +15,8 @@
     parceiros: [],          // carteira importada no Gerencial: { id, nome, pv }
     demandas: [],
     aba: 'pendente',
-    filtroParc: '',         // chave do parceiro (id, nome livre ou SEM)
+    filtroParc: '',
+    soUrgentes: false,         // chave do parceiro (id, nome livre ou SEM)
     busca: '',
     buscaParc: '',
     tag: null,              // parceiro escolhido na caixa de registro
@@ -42,9 +43,29 @@
       }
       estado.parceiros.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     }
-    if (Array.isArray(dem)) estado.demandas = dem;
+    if (Array.isArray(dem)) estado.demandas = dem.map(migrar);
+    atualizarSetores();
     $('#dlParceiros').innerHTML = estado.parceiros.map(p => `<option value="${esc(p.nome)}">${esc(p.id)}</option>`).join('');
     render();
+  }
+
+  // Garante os campos novos (dependência e histórico) em demandas antigas
+  function migrar(d) {
+    if (!Array.isArray(d.hist)) {
+      d.hist = [{ em: d.criada, tipo: 'sis', txt: 'Demanda registrada' }];
+      if (d.obs) d.hist.push({ em: d.criada, tipo: 'nota', txt: d.obs });
+      if (d.finalizada) d.hist.push({ em: d.finalizada, tipo: 'sis', txt: 'Finalizada' });
+    }
+    d.obs = '';
+    d.setor = d.setor || '';
+    d.atualizada = d.atualizada || d.finalizada || d.criada;
+    return d;
+  }
+  const registrar = (d, txt, tipo = 'sis') => { const em = Date.now(); d.hist.push({ em, tipo, txt }); d.atualizada = em; };
+  function atualizarSetores() {
+    const set = new Map();
+    for (const d of estado.demandas) if (d.setor) set.set(norm(d.setor), d.setor);
+    $('#dlSetores').innerHTML = [...set.values()].sort((a, b) => a.localeCompare(b, 'pt-BR')).map(v => `<option value="${esc(v)}">`).join('');
   }
 
   /* Encontra parceiros pelo texto digitado: todas as palavras precisam aparecer no nome, código ou ponto de venda */
@@ -142,7 +163,9 @@
     if (/!+\s*$/.test(txt)) { prio = 'urgente'; txt = txt.replace(/\s*!+\s*$/, ''); }
     if (!txt) return;
     txt = txt.charAt(0).toUpperCase() + txt.slice(1);
-    const d = { id: novoId(), desc: txt, parceiroId: parc && parc.id ? parc.id : '', parceiroNome: parc ? parc.nome : '', status: 'pendente', prio, prazo: '', obs: '', criada: Date.now(), finalizada: null };
+    const d = { id: novoId(), desc: txt, parceiroId: parc && parc.id ? parc.id : '', parceiroNome: parc ? parc.nome : '', status: 'pendente', prio, prazo: '', setor: '', obs: '', criada: Date.now(), finalizada: null };
+    d.hist = [{ em: d.criada, tipo: 'sis', txt: 'Demanda registrada' + (prio === 'urgente' ? ' como urgente' : '') }];
+    d.atualizada = d.criada;
     estado.demandas.unshift(d);
     await salvar();
     entrada.value = ''; estado.tag = null; mostrarTag(); atualizarSug();
@@ -158,11 +181,11 @@
   async function alternar(id) {
     const d = estado.demandas.find(x => x.id === id);
     if (!d) return;
-    const antes = { status: d.status, finalizada: d.finalizada };
-    if (d.status === 'pendente') { d.status = 'finalizada'; d.finalizada = Date.now(); }
-    else { d.status = 'pendente'; d.finalizada = null; }
+    const antes = { status: d.status, finalizada: d.finalizada, atualizada: d.atualizada, n: d.hist.length };
+    if (d.status === 'pendente') { d.status = 'finalizada'; d.finalizada = Date.now(); registrar(d, 'Finalizada'); }
+    else { d.status = 'pendente'; d.finalizada = null; registrar(d, 'Reaberta'); }
     await salvar(); render();
-    aviso(d.status === 'finalizada' ? 'Demanda finalizada.' : 'Demanda voltou para pendentes.', async () => { Object.assign(d, antes); await salvar(); render(); });
+    aviso(d.status === 'finalizada' ? 'Demanda finalizada.' : 'Demanda voltou para pendentes.', async () => { d.hist.length = antes.n; delete antes.n; Object.assign(d, antes); await salvar(); render(); });
   }
 
   function abrir(id) {
@@ -173,12 +196,34 @@
     $('#eParc').value = d.parceiroNome || '';
     $('#ePrazo').value = d.prazo || '';
     $('#ePrio').value = d.prio || 'normal';
-    $('#eObs').value = d.obs || '';
+    $('#eSetor').value = d.setor || '';
+    $('#eObs').value = '';
+    desenharHist(d);
     $('#eInfo').textContent = `Registrada em ${dataHora(d.criada)}${d.finalizada ? ' · finalizada em ' + dataHora(d.finalizada) : ''}`;
     $('#eStatus').innerHTML = d.status === 'pendente' ? '<i class="ti ti-check"></i> Finalizar' : '<i class="ti ti-arrow-back-up"></i> Reabrir';
     $('#fundo').hidden = false; $('#janela').hidden = false;
     $('#eDesc').focus();
   }
+  function desenharHist(d) {
+    $('#eAtual').textContent = 'Última atualização: ' + dataHora(d.atualizada);
+    $('#eHist').innerHTML = d.hist.map((h, i) => ({ h, i })).reverse().map(({ h, i }) =>
+      `<li class="${h.tipo === 'nota' ? 'nota' : 'sis'}"><div class="quando">${dataHora(h.em)}${h.tipo === 'nota' ? ` <button type="button" data-delh="${i}">excluir</button>` : ''}</div><div class="txt">${esc(h.txt)}</div></li>`).join('');
+    $('#eHist').querySelectorAll('[data-delh]').forEach(b => b.onclick = async () => {
+      d.hist.splice(+b.dataset.delh, 1); d.atualizada = Date.now();
+      await salvar(); desenharHist(d); render();
+    });
+  }
+  async function adicionarObs() {
+    const d = estado.editando, txt = $('#eObs').value.trim();
+    if (!d || !txt) return false;
+    registrar(d, txt, 'nota');
+    $('#eObs').value = '';
+    await salvar(); desenharHist(d); render();
+    return true;
+  }
+  $('#eAddObs').onclick = () => { adicionarObs(); $('#eObs').focus(); };
+  $('#eObs').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); adicionarObs(); } });
+
   function fechar() { $('#fundo').hidden = true; $('#janela').hidden = true; estado.editando = null; }
   $('#fechar').onclick = fechar; $('#fundo').onclick = fechar;
   document.addEventListener('keydown', e => {
@@ -189,13 +234,19 @@
   $('#formEdit').addEventListener('submit', async e => {
     e.preventDefault();
     const d = estado.editando; if (!d) return;
-    d.desc = $('#eDesc').value.trim() || d.desc;
+    await adicionarObs();
+    const desc = $('#eDesc').value.trim();
+    if (desc && desc !== d.desc) { d.desc = desc; registrar(d, 'Descrição alterada'); }
     const nomeP = $('#eParc').value.trim();
-    if (!nomeP) { d.parceiroId = ''; d.parceiroNome = ''; }
-    else if (nomeP !== d.parceiroNome) { const p = casarExato(nomeP); d.parceiroId = p && p.id ? p.id : ''; d.parceiroNome = p ? p.nome : nomeP; }
-    d.prazo = $('#ePrazo').value;
-    d.prio = $('#ePrio').value;
-    d.obs = $('#eObs').value.trim();
+    if (!nomeP && d.parceiroNome) { d.parceiroId = ''; d.parceiroNome = ''; registrar(d, 'Parceiro removido'); }
+    else if (nomeP && nomeP !== d.parceiroNome) { const p = casarExato(nomeP); d.parceiroId = p && p.id ? p.id : ''; d.parceiroNome = p ? p.nome : nomeP; registrar(d, 'Parceiro: ' + d.parceiroNome); }
+    const setor = $('#eSetor').value.trim();
+    if (setor !== d.setor) { registrar(d, setor ? 'Depende de: ' + setor : 'Dependência removida'); d.setor = setor; }
+    const prazo = $('#ePrazo').value;
+    if (prazo !== d.prazo) { registrar(d, prazo ? 'Prazo: ' + dataCurta(prazo) + '/' + prazo.slice(0, 4) : 'Prazo removido'); d.prazo = prazo; }
+    const prio = $('#ePrio').value;
+    if (prio !== d.prio) { registrar(d, prio === 'urgente' ? 'Marcada como urgente' : 'Prioridade normal'); d.prio = prio; }
+    atualizarSetores();
     await salvar(); fechar(); render();
   });
   $('#eStatus').onclick = () => { const d = estado.editando; fechar(); if (d) alternar(d.id); };
@@ -235,27 +286,28 @@
     return estado.demandas.filter(d =>
       (estado.aba === 'todas' || d.status === estado.aba) &&
       (!estado.filtroParc || chave(d) === estado.filtroParc) &&
-      (!b || norm(d.desc + ' ' + d.parceiroNome + ' ' + d.obs).includes(b)));
+      (!estado.soUrgentes || d.prio === 'urgente') &&
+      (!b || norm(d.desc + ' ' + d.parceiroNome + ' ' + d.setor + ' ' + d.hist.filter(h => h.tipo === 'nota').map(h => h.txt).join(' ')).includes(b)));
   }
 
-  function ordenarPend(a, b) {
-    const u = (b.prio === 'urgente') - (a.prio === 'urgente'); if (u) return u;
-    const pa = prazoMs(a), pb = prazoMs(b);
-    if (pa !== pb) return pa === null ? 1 : pb === null ? -1 : pa - pb;
-    return a.criada - b.criada;
-  }
+  // Pendentes por ordem de registro: a mais antiga primeiro
+  const ordenarPend = (a, b) => a.criada - b.criada;
 
   function itemHTML(d) {
     const feita = d.status === 'finalizada';
     const meta = [];
-    if (!estado.filtroParc || estado.aba === 'todas') meta.push(`<span class="parc">${esc(nomeChave(d))}</span>`);
+    if (!estado.filtroParc) meta.push(`<span class="parc">${esc(nomeChave(d))}</span>`);
     if (d.prio === 'urgente' && !feita) meta.push('<span class="urg"><i class="ti ti-flame"></i> urgente</span>');
     if (d.prazo && !feita) meta.push(`<span class="${atrasada(d) ? 'atraso' : ''}"><i class="ti ti-calendar"></i> ${atrasada(d) ? 'atrasada · ' : ''}prazo ${dataCurta(d.prazo)}</span>`);
     meta.push(feita ? `<span><i class="ti ti-check"></i> finalizada ${idade(d.finalizada)}</span>` : `<span><i class="ti ti-clock"></i> ${idade(d.criada)}</span>`);
-    if (d.obs) meta.push('<span><i class="ti ti-note"></i> obs.</span>');
+    if (d.setor && !feita) meta.push(`<span class="setor"><i class="ti ti-arrow-forward-up"></i> depende de ${esc(d.setor)}</span>`);
+    const notas = d.hist.filter(h => h.tipo === 'nota');
+    if (notas.length) meta.push(`<span><i class="ti ti-message"></i> ${notas.length} obs.</span>`);
+    if (d.atualizada && d.atualizada > d.criada + 60000 && !feita) meta.push(`<span>atualizada ${idade(d.atualizada)}</span>`);
+    const ult = notas[notas.length - 1];
     return `<div class="item${feita ? ' feita' : ''}${d.prio === 'urgente' && !feita ? ' urgente' : ''}">
       <button class="check" type="button" data-alt="${d.id}" aria-label="${feita ? 'Reabrir' : 'Finalizar'}: ${esc(d.desc)}"><i class="ti ti-check"></i></button>
-      <div class="item-corpo" data-abrir="${d.id}"><div class="desc">${esc(d.desc)}</div><div class="meta">${meta.join('')}</div></div>
+      <div class="item-corpo" data-abrir="${d.id}"><div class="desc">${esc(d.desc)}</div><div class="meta">${meta.join('')}</div>${ult && !feita ? `<div class="ultima" title="${esc(ult.txt)}">${esc(ult.txt)}</div>` : ''}</div>
     </div>`;
   }
 
@@ -267,17 +319,17 @@
     const finSem = fin.filter(d => d.finalizada >= semana).length;
     const atras = pend.filter(atrasada).length;
     const urg = pend.filter(d => d.prio === 'urgente').length;
-    const velha = pend.reduce((m, d) => Math.min(m, d.criada), Infinity);
-    const diasVelha = isFinite(velha) ? Math.round((h - inicioDia(velha)) / DIA) : 0;
 
     $('#kpis').innerHTML = [
-      ['pendente', pend.length, 'pendentes', ''],
-      ['pendente', urg + atras, 'urgentes ou atrasadas', urg + atras ? 'alerta' : ''],
-      ['finalizada', finHoje, 'finalizadas hoje', ''],
-      ['finalizada', finSem, 'finalizadas na semana', ''],
-      ['pendente', diasVelha, diasVelha === 1 ? 'dia da mais antiga' : 'dias da mais antiga', diasVelha >= 7 ? 'alerta' : '']
-    ].map(([aba, n, txt, cls]) => `<button class="kpi-d ${cls}" type="button" data-aba="${aba}"><b>${n}</b><span>${txt}</span></button>`).join('');
-    $('#kpis').querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { estado.aba = b.dataset.aba; render(); });
+      ['pendente', pend.length, 'pendentes', '', false],
+      ['pendente', urg, urg === 1 ? 'urgente' : 'urgentes', urg ? 'alerta' : '', true],
+      ['pendente', atras, atras === 1 ? 'atrasada' : 'atrasadas', atras ? 'alerta' : '', false],
+      ['finalizada', finHoje, 'finalizadas hoje', '', false],
+      ['finalizada', finSem, 'finalizadas na semana', '', false]
+    ].map(([aba, n, txt, cls, u]) => `<button class="kpi-d ${cls}" type="button" data-aba="${aba}" data-u="${u ? 1 : ''}"><b>${n}</b><span>${txt}</span></button>`).join('');
+    $('#kpis').querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { estado.aba = b.dataset.aba; estado.soUrgentes = !!b.dataset.u; render(); });
+    $('#btnUrg').setAttribute('aria-pressed', estado.soUrgentes);
+    $('#nUrg').textContent = urg;
 
     $('#nPend').textContent = pend.length; $('#nFin').textContent = fin.length;
     document.querySelectorAll('#abas [data-aba]').forEach(b => b.setAttribute('aria-selected', b.dataset.aba === estado.aba));
@@ -301,17 +353,13 @@
     if (!itens.length) {
       const msg = estado.demandas.length === 0
         ? '<i class="ti ti-inbox"></i><b>Nenhuma demanda ainda.</b><br>Registre a primeira na caixa lá em cima.'
+        : estado.soUrgentes && !estado.busca ? '<i class="ti ti-circle-check"></i><b>Nenhuma urgente aqui.</b>'
         : estado.aba === 'pendente' && !estado.busca ? '<i class="ti ti-circle-check"></i><b>Nada pendente aqui.</b><br>Tudo em dia.' : '<i class="ti ti-search"></i>Nenhuma demanda encontrada.';
       alvo.innerHTML = `<div class="vazio-d card">${msg}</div>`;
       return;
     }
     const grupos = new Map();
-    if (estado.aba === 'pendente' && !estado.filtroParc) {
-      // agrupa por parceiro, quem tem mais pendência primeiro
-      for (const d of itens.sort(ordenarPend)) { const k = chave(d); if (!grupos.has(k)) grupos.set(k, { tit: nomeChave(d), itens: [] }); grupos.get(k).itens.push(d); }
-      const lista = [...grupos.values()].sort((a, b) => (a.tit === 'Sem parceiro') - (b.tit === 'Sem parceiro') || b.itens.length - a.itens.length || a.tit.localeCompare(b.tit, 'pt-BR'));
-      alvo.innerHTML = lista.map(g => `<div class="grupo"><p class="grupo-tit">${esc(g.tit)} · ${g.itens.length}</p>${g.itens.map(itemHTML).join('')}</div>`).join('');
-    } else if (estado.aba === 'pendente') {
+    if (estado.aba === 'pendente') {
       alvo.innerHTML = itens.sort(ordenarPend).map(itemHTML).join('');
     } else {
       // finalizadas/todas: por dia
@@ -353,6 +401,7 @@
 
   /* ---------- Filtros ---------- */
   document.querySelectorAll('#abas [data-aba]').forEach(b => b.onclick = () => { estado.aba = b.dataset.aba; render(); });
+  $('#btnUrg').onclick = () => { estado.soUrgentes = !estado.soUrgentes; if (estado.soUrgentes && estado.aba === 'finalizada') estado.aba = 'pendente'; render(); };
   $('#busca').addEventListener('input', e => { estado.busca = e.target.value; render(); });
   $('#buscaParceiro').addEventListener('input', e => { estado.buscaParc = e.target.value; renderLado(estado.demandas.filter(d => d.status === 'pendente')); });
 
@@ -366,8 +415,8 @@
   const carimbo = () => new Date().toISOString().slice(0, 10);
   $('#btnCsv').onclick = () => {
     const cel = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const linhas = [['Parceiro', 'Código', 'Demanda', 'Status', 'Prioridade', 'Prazo', 'Registrada em', 'Finalizada em', 'Observação']];
-    for (const d of estado.demandas) linhas.push([d.parceiroNome || 'Sem parceiro', d.parceiroId, d.desc, d.status === 'pendente' ? 'Pendente' : 'Finalizada', d.prio === 'urgente' ? 'Urgente' : 'Normal', d.prazo ? dataCurta(d.prazo) + '/' + d.prazo.slice(0, 4) : '', dataHora(d.criada), d.finalizada ? dataHora(d.finalizada) : '', d.obs]);
+    const linhas = [['Parceiro', 'Código', 'Demanda', 'Status', 'Prioridade', 'Depende de', 'Prazo', 'Registrada em', 'Última atualização', 'Finalizada em', 'Observações']];
+    for (const d of estado.demandas) linhas.push([d.parceiroNome || 'Sem parceiro', d.parceiroId, d.desc, d.status === 'pendente' ? 'Pendente' : 'Finalizada', d.prio === 'urgente' ? 'Urgente' : 'Normal', d.setor, d.prazo ? dataCurta(d.prazo) + '/' + d.prazo.slice(0, 4) : '', dataHora(d.criada), dataHora(d.atualizada || d.criada), d.finalizada ? dataHora(d.finalizada) : '', d.hist.filter(h => h.tipo === 'nota').map(h => dataHora(h.em) + ' – ' + h.txt).join(' | ')]);
     baixar(`demandas-${carimbo()}.csv`, '﻿' + linhas.map(l => l.map(cel).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
   };
   $('#btnBackup').onclick = () => baixar(`demandas-copia-${carimbo()}.json`, JSON.stringify({ tipo: 'demandas', versao: 1, exportado: Date.now(), demandas: estado.demandas }, null, 1), 'application/json');
@@ -379,9 +428,9 @@
       const lista = Array.isArray(j) ? j : j.demandas;
       if (!Array.isArray(lista)) throw new Error();
       const ids = new Set(estado.demandas.map(d => d.id));
-      const novas = lista.filter(d => d && d.id && d.desc && !ids.has(d.id));
+      const novas = lista.filter(d => d && d.id && d.desc && !ids.has(d.id)).map(migrar);
       estado.demandas = [...novas, ...estado.demandas];
-      await salvar(); render();
+      atualizarSetores(); await salvar(); render();
       aviso(`${novas.length} demanda${novas.length === 1 ? '' : 's'} restaurada${novas.length === 1 ? '' : 's'}.`);
     } catch (_) { aviso('Esse arquivo não é uma cópia de demandas válida.'); }
   });

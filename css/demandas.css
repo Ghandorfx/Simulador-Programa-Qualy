@@ -79,7 +79,7 @@ input[type=search], .janela-d input, .janela-d select, .janela-d textarea { widt
 
 /* Janela de edição */
 .ficha-fundo { position: fixed; inset: 0; background: rgba(5,15,10,.5); z-index: 40 }
-.janela-d { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3) }
+.janela-d { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3) }
 .janela-d form { display: flex; flex-direction: column; gap: 12px }
 .janela-d label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted) }
 .janela-d label > * { color: var(--ink); font-weight: 400; font-size: 15px }
@@ -90,3 +90,29 @@ input[type=search], .janela-d input, .janela-d select, .janela-d textarea { widt
 /* Aviso */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; background: #14201a; color: #fff; border-radius: 10px; padding: 10px 12px 10px 16px; display: flex; align-items: center; gap: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); font-size: 14px; max-width: calc(100vw - 24px) }
 .toast button { border: 0; background: rgba(255,255,255,.12); color: #6ff0b5; font-weight: 700; padding: 6px 10px; border-radius: 7px; cursor: pointer }
+
+/* Andamento */
+.andamento { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px }
+.andamento-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.andamento h4 { margin: 0; font-size: 15px }
+.nova-obs { display: flex; gap: 8px; align-items: stretch }
+.nova-obs textarea { flex: 1 }
+.dica-obs { margin: -2px 0 0 }
+.hist { list-style: none; margin: 4px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 10px }
+.hist li { position: relative; font-size: 14px }
+.hist li::before { content: ''; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--green-2) }
+.hist li.sis::before { background: var(--line) }
+.hist li.sis .txt { color: var(--muted); font-size: 13px }
+.hist .quando { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center }
+.hist .quando button { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0; font-size: 12px; text-decoration: underline }
+.hist .txt { white-space: pre-wrap; overflow-wrap: anywhere }
+.meta .setor { color: light-dark(#5a4bb5, #b7adff); font-weight: 600 }
+.ultima { margin-top: 6px; font-size: 13px; color: var(--muted); border-left: 2px solid var(--line); padding-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+@media (max-width: 560px) { .grade2 { grid-template-columns: 1fr } .nova-obs { flex-direction: column } }
+.barra-dir { display: flex; gap: 8px; align-items: center; flex: 1 1 380px; justify-content: flex-end }
+.barra-dir input[type=search] { flex: 1 1 200px; max-width: 280px }
+@media (max-width: 560px) { .barra-dir { flex-wrap: wrap } }
+.filtro-urg { min-height: 42px }
+.filtro-urg span { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: light-dark(#9a4410, #ffc89f) }
+.filtro-urg[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff }
+.filtro-urg[aria-pressed=true] span { background: rgba(255,255,255,.25); color: #fff }

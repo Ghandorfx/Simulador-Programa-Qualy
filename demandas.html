@@ -71,7 +71,10 @@
           <button role="tab" data-aba="finalizada">Finalizadas <span id="nFin"></span></button>
           <button role="tab" data-aba="todas">Todas</button>
         </div>
-        <input type="search" id="busca" placeholder="Buscar demanda" aria-label="Buscar demanda">
+        <div class="barra-dir">
+          <button class="btn filtro-urg" type="button" id="btnUrg" aria-pressed="false"><i class="ti ti-flame"></i> Só urgentes <span id="nUrg"></span></button>
+          <input type="search" id="busca" placeholder="Buscar demanda" aria-label="Buscar demanda">
+        </div>
       </div>
       <div class="filtro-ativo" id="filtroAtivo" hidden></div>
       <div id="lista"></div>
@@ -92,13 +95,25 @@
   <form id="formEdit">
     <div class="janela-cab"><h3 id="janelaTitulo">Editar demanda</h3><button class="btn" type="button" id="fechar" aria-label="Fechar"><i class="ti ti-x"></i></button></div>
     <label>Demanda<textarea id="eDesc" rows="3" required></textarea></label>
-    <label>Parceiro<input id="eParc" list="dlParceiros" placeholder="Sem parceiro"></label>
+    <div class="grade2">
+      <label>Parceiro<input id="eParc" list="dlParceiros" placeholder="Sem parceiro"></label>
+      <label>Depende de<input id="eSetor" list="dlSetores" placeholder="Ex.: Gestão de Grupos"></label>
+    </div>
     <datalist id="dlParceiros"></datalist>
+    <datalist id="dlSetores"></datalist>
     <div class="grade2">
       <label>Prazo<input id="ePrazo" type="date"></label>
       <label>Prioridade<select id="ePrio"><option value="normal">Normal</option><option value="urgente">Urgente</option></select></label>
     </div>
-    <label>Observação<textarea id="eObs" rows="2" placeholder="Opcional"></textarea></label>
+    <div class="andamento">
+      <div class="andamento-cab"><h4>Andamento</h4><span class="muted small" id="eAtual"></span></div>
+      <div class="nova-obs">
+        <textarea id="eObs" rows="2" placeholder="Nova observação. Ex.: e-mail encaminhado para a Gestão de Grupos, aguardando retorno"></textarea>
+        <button class="btn" type="button" id="eAddObs"><i class="ti ti-message-plus"></i> Registrar</button>
+      </div>
+      <p class="muted small dica-obs">Ctrl + Enter também registra. Cada observação fica salva com data e hora.</p>
+      <ol class="hist" id="eHist"></ol>
+    </div>
     <p class="muted small" id="eInfo"></p>
     <div class="janela-acoes">
       <button class="btn perigo" type="button" id="eExcluir"><i class="ti ti-trash"></i> Excluir</button>
