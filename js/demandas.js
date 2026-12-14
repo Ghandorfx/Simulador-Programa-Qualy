@@ -52,7 +52,8 @@
         const k = id || norm(r.nome);
         if (vistos.has(k)) continue;
         vistos.add(k);
-        estado.parceiros.push({ id, nome: String(r.nome).trim(), pv: r.pvNome ? String(r.pvNome).trim() : '', n: norm(r.nome) + ' ' + norm(id) + ' ' + norm(r.pvNome) });
+        const pvCod = r.pvCod == null ? '' : String(r.pvCod).trim();
+        estado.parceiros.push({ id, nome: String(r.nome).trim(), pv: r.pvNome ? String(r.pvNome).trim() : '', pvCod, n: [r.nome, id, r.pvNome, pvCod].map(norm).join(' ') });
       }
       estado.parceiros.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     }
@@ -80,7 +81,7 @@
     for (const d of estado.demandas) {
       if (d.parceiroId || !d.parceiroNome) continue;
       const t = norm(d.parceiroNome);
-      const p = estado.parceiros.find(x => norm(x.id) === t || norm(x.nome) === t);
+      const p = estado.parceiros.find(x => norm(x.id) === t || norm(x.nome) === t || (x.pvCod && norm(x.pvCod) === t));
       if (p) { d.parceiroId = p.id; d.parceiroNome = p.nome; mudou = true; }
     }
     return mudou;
@@ -108,7 +109,7 @@
   function casarExato(txt) {
     const t = norm(txt);
     if (!t) return null;
-    const exato = estado.parceiros.find(p => norm(p.nome) === t || norm(p.id) === t);
+    const exato = estado.parceiros.find(p => norm(p.nome) === t || norm(p.id) === t || (p.pvCod && norm(p.pvCod) === t));
     if (exato) return exato;
     const r = procurar(txt, 3);
     return r.length === 1 ? r[0] : null;
@@ -139,7 +140,7 @@
     listaSug.hidden = false;
     listaSug.innerHTML = estado.sug.map((p, i) => {
       const pend = estado.demandas.filter(d => d.status === 'pendente' && chave(d) === (p.id ? 'id:' + p.id : 'nm:' + norm(p.nome))).length;
-      return `<li role="option" data-i="${i}" aria-selected="${i === estado.sugIdx}"><span><b>${esc(p.nome)}</b>${p.pv ? ` <small>· ${esc(p.pv)}</small>` : ''}</span><small>${p.id ? 'cód. ' + esc(p.id) : ''}${pend ? ` · ${pend} pendente${pend > 1 ? 's' : ''}` : ''}</small></li>`;
+      return `<li role="option" data-i="${i}" aria-selected="${i === estado.sugIdx}"><span><b>${esc(p.nome)}</b>${p.pv ? ` <small>· ${esc(p.pv)}</small>` : ''}</span><small>${[p.id ? 'cód. ' + esc(p.id) : '', p.pvCod ? 'PV ' + esc(p.pvCod) : ''].filter(Boolean).join(' · ')}${pend ? ` · ${pend} pendente${pend > 1 ? 's' : ''}` : ''}</small></li>`;
     }).join('') + '<li class="muted small" style="cursor:default;background:none">Tab ou Enter escolhe · Esc fecha</li>';
   }
 
