@@ -752,6 +752,23 @@
     const atraso = pesam.filter(x => !/^CANCELAD/i.test(x.situacao)).sort((a, b) => b.parcelasAtraso - a.parcelasAtraso || b.diasAtraso - a.diasAtraso || b.credito - a.credito);
     const canceladas = pesam.filter(x => /^CANCELAD/i.test(x.situacao)).sort((a, b) => (b.cancelamento || '').localeCompare(a.cancelamento || '') || b.credito - a.credito);
     const prevencao = det.cotas.filter(x => !x.pesa && x.parcelasAtraso > 0).sort((a, b) => b.diasAtraso - a.diasAtraso);
+    // Quanto recuperar (em crédito e em cotas, na ordem da lista) para chegar a uma retenção do mês
+    const fila = [...atraso, ...canceladas];
+    const quantoRecuperar = need => {
+      if (need === null || need > 1 + 1e-9) return null;
+      const valor = Math.max(0, need * det.credito - det.retido);
+      if (valor <= 1e-6) return { valor: 0, n: 0, nAtraso: 0, soma: 0 };
+      let soma = 0, n = 0;
+      while (n < fila.length && soma < valor - 1e-6) soma += fila[n++].credito;
+      return soma >= valor - 1e-6 ? { valor, n, nAtraso: Math.min(n, atraso.length), soma } : null;
+    };
+    const recMes = quantoRecuperar(needMes), recAno = quantoRecuperar(needAno);
+    const txtRec = q => {
+      if (!q || !q.valor) return '';
+      const nc = q.n - q.nAtraso;
+      const cotas = `${q.nAtraso ? `${q.nAtraso} de ${atraso.length} cota${atraso.length > 1 ? 's' : ''} em atraso` : ''}${q.nAtraso && nc ? ' + ' : ''}${nc ? `${nc} cancelada${nc > 1 ? 's' : ''}` : ''}`;
+      return `<small class="rec-valor">recuperar <b>${brl(q.valor)}</b> em crédito<br>${cotas} (${brl(q.soma)})</small>`;
+    };
     let acumulado = det.retido, marcou = needMes === null || retAtual >= needMes - 1e-9;
     const dataBR = d => d ? d.split('-').reverse().join('/') : '—';
     // tipo: 'atraso' | 'cancelada' | 'prevencao'
@@ -780,11 +797,11 @@
           <label class="campo-linha no-print">Meta<select id="recAlvo">${cats.slice(1).map(k => `<option ${k.nome === cat.nome ? 'selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label></div>
         <p class="rec-meta">Meta: <b>${esc(cat.nome)}</b>, retenção média de ${pct(cat.retencao)} no ciclo e no ano.</p>
         <div class="scroll"><table class="tabela rec-resumo"><thead><tr><th></th><th class="num">Hoje</th><th class="num">Necessária</th><th class="num">Diferença</th></tr></thead><tbody>
-          <tr><th>Retenção do mês (${nomeMes})</th><td class="num"><b>${pct(retAtual)}</b></td><td class="num">${needMes === null ? '—' : needMes > 1 ? '<span class="tag alerta">acima de 100%</span>' : `<b>${pctMin(Math.max(0, needMes))}</b>`}</td><td class="num">${needMes === null ? '—' : gap(needMes - retAtual)}</td></tr>
-          <tr><th>Média do ciclo${mp ? ` (com ${nomeMes} em ${pct(retAtual)})` : ''}</th><td class="num"><b>${pct(cicloCom)}</b><small class="muted" style="display:block">até ${M.MESES_CURTOS[u - 1].toLowerCase()}: ${pct(cicloHoje)}</small></td><td class="num">${pct(cat.retencao)}</td><td class="num">${gap(cat.retencao - cicloCom)}</td></tr>
-          <tr><th>Média do ano${mp ? ` (com ${nomeMes} em ${pct(retAtual)})` : ''}</th><td class="num"><b>${pct(anoCom)}</b><small class="muted" style="display:block">até ${M.MESES_CURTOS[u - 1].toLowerCase()}: ${pct(anoHoje)}</small></td><td class="num">${pct(cat.retencao)}</td><td class="num">${gap(cat.retencao - anoCom)}${needAno !== null && needAno - retAtual > 1e-9 ? `<small class="muted" style="display:block">precisa de ${pctMin(needAno)} em ${nomeMes}</small>` : ''}</td></tr>
+          <tr><th>Retenção do mês (${nomeMes})</th><td class="num"><b>${pct(retAtual)}</b></td><td class="num">${needMes === null ? '—' : needMes > 1 ? '<span class="tag alerta">acima de 100%</span>' : `<b>${pctMin(Math.max(0, needMes))}</b>`}</td><td class="num">${needMes === null ? '—' : gap(needMes - retAtual)}${txtRec(recMes)}</td></tr>
+          <tr><th>Média do ciclo${mp ? ` (com ${nomeMes} em ${pct(retAtual)})` : ''}</th><td class="num"><b>${pct(cicloCom)}</b><small class="muted" style="display:block">até ${M.MESES_CURTOS[u - 1].toLowerCase()}: ${pct(cicloHoje)}</small></td><td class="num">${pct(cat.retencao)}</td><td class="num">${gap(cat.retencao - cicloCom)}${cat.retencao - cicloCom > 1e-9 ? txtRec(recMes) : ''}</td></tr>
+          <tr><th>Média do ano${mp ? ` (com ${nomeMes} em ${pct(retAtual)})` : ''}</th><td class="num"><b>${pct(anoCom)}</b><small class="muted" style="display:block">até ${M.MESES_CURTOS[u - 1].toLowerCase()}: ${pct(anoHoje)}</small></td><td class="num">${pct(cat.retencao)}</td><td class="num">${gap(cat.retencao - anoCom)}${needAno !== null && needAno - retAtual > 1e-9 ? `<small class="muted" style="display:block">precisa de ${pctMin(needAno)} em ${nomeMes}</small>${txtRec(recAno)}` : ''}</td></tr>
         </tbody></table></div>
-        ${needMes !== null && needMes <= 1 && creditoRecuperar > 0 ? `<p class="rec-alvo">Para chegar a <b>${pctMin(needMes)}</b> em ${nomeMes}, é preciso tirar do "pesando" <b>${brl(creditoRecuperar)}</b> em crédito, regularizando atrasos ou reativando canceladas.</p>` : needMes !== null && needMes > 1 ? '<p class="rec-alvo ruim">Mesmo recuperando todas as cotas, a meta de retenção do ciclo não é alcançável neste mês.</p>' : '<p class="rec-alvo bom">A retenção atual já atende a meta escolhida.</p>'}
+        ${needMes !== null && needMes <= 1 && creditoRecuperar > 0 ? `<p class="rec-alvo">Para chegar a <b>${pctMin(needMes)}</b> em ${nomeMes}, é preciso tirar do "pesando" <b>${brl(creditoRecuperar)}</b> em crédito${recMes && recMes.n ? `: recuperando as <b>${recMes.n}</b> primeiras cotas da lista abaixo (${recMes.nAtraso === recMes.n ? `${recMes.n} de ${atraso.length} em atraso` : `todas as ${atraso.length} em atraso e ${recMes.n - recMes.nAtraso} cancelada${recMes.n - recMes.nAtraso > 1 ? 's' : ''}`}), que somam ${brl(recMes.soma)}` : ', regularizando atrasos ou reativando canceladas'}.</p>` : needMes !== null && needMes > 1 ? '<p class="rec-alvo ruim">Mesmo recuperando todas as cotas, a meta de retenção do ciclo não é alcançável neste mês.</p>' : '<p class="rec-alvo bom">A retenção atual já atende a meta escolhida.</p>'}
         <p class="nota">Regra considerada: cota cancelada pesa; cota em atraso pesa a partir de 2 parcelas. Recuperar uma cota tira o crédito dela do "pesando".</p>
       </div>
       <div class="card"><h3>1. Cotas em atraso · ${atraso.length} (${brl(atraso.reduce((t, x) => t + x.credito, 0))})</h3><p class="muted small">Da maior quantidade de parcelas em atraso para a menor. A última coluna mostra a retenção do mês se as cotas forem recuperadas até aquela linha.</p>
