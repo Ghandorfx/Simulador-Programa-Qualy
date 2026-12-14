@@ -787,7 +787,7 @@
         ${tipo === 'cancelada' ? `<td class="num">${dataBR(x.cancelamento)}</td>` : `${tipo === 'atraso' ? `<td class="num">${x.parcelasAtraso}</td>` : ''}<td class="num">${x.diasAtraso || '—'}</td>`}
         <td class="num">${brl(x.credito)}</td>${extra}</tr>`;
     };
-    const cab = tipo => `<thead><tr><th class="num">#</th><th>Grupo/cota</th><th>Consorciado</th><th class="num">Parc. pagas</th>${tipo === 'cancelada' ? '<th class="num">Cancelada em</th>' : `${tipo === 'atraso' ? '<th class="num">Parc. em atraso</th>' : ''}<th class="num">Dias em atraso</th>`}<th class="num">Crédito</th>${tipo !== 'prevencao' ? `<th class="num">Retenção ${nomeMes} acumulada</th>` : ''}</tr></thead>`;
+    const cab = tipo => `<thead><tr><th class="num">#</th><th>Grupo/cota</th><th>Consorciado</th><th class="num">Parc. pagas</th>${tipo === 'cancelada' ? '<th class="num">Cancelada em</th>' : `${tipo === 'atraso' ? '<th class="num">Parc. em atraso</th>' : ''}<th class="num">Dias em atraso</th>`}<th class="num">Crédito</th>${tipo !== 'prevencao' ? `<th class="num">Ret. acumulada</th>` : ''}</tr></thead>`;
     const tabAtraso = atraso.map((x, i) => linha(x, i, 'atraso')).join('');
     const tabCanc = canceladas.map((x, i) => linha(x, atraso.length + i, 'cancelada')).join('');
 
