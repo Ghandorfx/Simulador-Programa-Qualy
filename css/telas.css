@@ -341,3 +341,10 @@ button.link { border: 0; background: none; color: var(--green-2); font: inherit;
   .ret-cotas { width: 100%; table-layout: auto }
 }
 @media print { body.imprimindo-ret .stat span, body.imprimindo-ret .stat small { color: #333 !important } }
+/* Lista de cotas separada por tipo */
+.ret-cotas tr.grupo-tipo th { text-align: left; font-size: 14px; font-weight: 700; padding: 14px 8px 8px; background: transparent; border-bottom: 2px solid var(--line); color: var(--ink) }
+.ret-cotas tr.grupo-tipo th span { font-weight: 500; color: var(--muted); margin-left: 8px; font-size: 13px }
+.ret-cotas .grupo-atraso tr.grupo-tipo th { border-bottom-color: var(--accent) }
+.ret-cotas .grupo-cancelada tr.grupo-tipo th { border-bottom-color: var(--danger) }
+.ret-cotas .grupo-prevencao tr.grupo-tipo th { border-bottom-color: #d9a400 }
+@media print { .ret-cotas tr.grupo-tipo th { font-size: 12px !important; padding: 10px 4px 5px !important; color: #000 } .ret-cotas tr.grupo-tipo { break-after: avoid } }

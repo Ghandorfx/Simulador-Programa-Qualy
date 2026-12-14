@@ -691,8 +691,7 @@
     const credPend = lista.filter(c => c.tipo !== 'prevencao' && !c.rec).reduce((t, c) => t + c.x.credito, 0);
     $('#rContagem').textContent = `${fmtN.format(lista.length)} cotas · ${brl(credPend)} pendentes pesando nesta lista · recuperar todas as pendentes leva a carteira de ${pct((R + recup) / C)} para ${pct((R + recup + credPend) / C)}`;
     const dataBR = d => d ? d.split('-').reverse().join('/') : '—';
-    $('#retCotas').innerHTML = `<thead><tr><th class="no-print">Recuperada</th><th>Tipo</th><th>Parceiro</th><th>Grupo/cota</th><th>Cliente</th><th class="num">Parc. pagas</th><th class="num">Atraso / cancelamento</th><th class="num">Crédito</th><th class="num">Impacto carteira · parceiro</th></tr></thead><tbody>` +
-      (lista.slice(0, estado.retLimite).map(c => `<tr class="${c.rec ? 'rec-ok' : ''}">
+    const linhaCota = c => `<tr class="${c.rec ? 'rec-ok' : ''}">
         <td class="no-print">${c.tipo === 'prevencao' ? '' : `<label class="tick"><input type="checkbox" data-rec="${esc(c.chave)}" ${c.rec ? 'checked' : ''} aria-label="Marcar cota ${esc(c.x.grupo)}/${esc(c.x.cota)} como recuperada"></label>`}</td>
         <td><span class="tag ${c.tipo === 'atraso' ? 'alerta' : c.tipo === 'cancelada' ? 'canc' : ''}">${ROTULO_TIPO[c.tipo]}</span></td>
         <td class="small">${esc(c.r.nome)}</td>
@@ -701,8 +700,18 @@
         <td class="num">${c.x.parcelasPagas ?? '—'}</td>
         <td class="num nowrap">${c.tipo === 'cancelada' ? `cancelada em ${dataBR(c.x.cancelamento)}` : `${c.x.parcelasAtraso} parc. · ${c.x.diasAtraso} dias`}</td>
         <td class="num nowrap">${brl(c.x.credito)}</td>
-        <td class="num nowrap">${c.tipo === 'prevencao' ? '<span class="muted">não pesa</span>' : `+${pct(c.x.credito / C)} · +${pct(c.x.credito / c.r.retDet.credito)}`}</td></tr>`).join('')
-        || '<tr><td colspan="9" class="muted" style="text-align:center;padding:28px">Nenhuma cota com esses filtros.</td></tr>') + '</tbody>';
+        <td class="num nowrap">${c.tipo === 'prevencao' ? '<span class="muted">não pesa</span>' : `+${pct(c.x.credito / C)} · +${pct(c.x.credito / c.r.retDet.credito)}`}</td></tr>`;
+    // Separado por tipo: em atraso (pesando), canceladas (pesando) e prevenção (1 parcela, não pesa)
+    const TITULO_GRUPO = { atraso: 'Em atraso · pesando na retenção', cancelada: 'Canceladas · pesando na retenção', prevencao: 'Prevenção · 1 parcela em atraso, ainda não pesa' };
+    const visiveis = lista.slice(0, estado.retLimite);
+    let corpo = '';
+    ['atraso', 'cancelada', 'prevencao'].forEach(t => {
+      const doTipo = lista.filter(c => c.tipo === t), vis = visiveis.filter(c => c.tipo === t);
+      if (!vis.length) return;
+      corpo += `<tbody class="grupo-${t}"><tr class="grupo-tipo"><th colspan="9">${TITULO_GRUPO[t]} <span>${fmtN.format(doTipo.length)} ${doTipo.length === 1 ? 'cota' : 'cotas'} · ${brl(doTipo.reduce((a, c) => a + c.x.credito, 0))}</span></th></tr>${vis.map(linhaCota).join('')}</tbody>`;
+    });
+    $('#retCotas').innerHTML = `<thead><tr><th class="no-print">Recuperada</th><th>Tipo</th><th>Parceiro</th><th>Grupo/cota</th><th>Cliente</th><th class="num">Parc. pagas</th><th class="num">Atraso / cancelamento</th><th class="num">Crédito</th><th class="num">Impacto carteira · parceiro</th></tr></thead>` +
+      (corpo || '<tbody><tr><td colspan="9" class="muted" style="text-align:center;padding:28px">Nenhuma cota com esses filtros.</td></tr></tbody>');
     $('#rMais').hidden = lista.length <= estado.retLimite;
     $('#rMais').textContent = `Mostrar mais (${fmtN.format(lista.length - estado.retLimite)} restantes)`;
   }
