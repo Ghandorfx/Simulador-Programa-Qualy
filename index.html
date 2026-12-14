@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
-<link rel="stylesheet" href="css/style.css?v=20261214m">
-<link rel="stylesheet" href="css/telas.css?v=20261214m">
+<link rel="stylesheet" href="css/style.css?v=20261214o">
+<link rel="stylesheet" href="css/telas.css?v=20261214o">
 </head>
 <body>
 
@@ -25,6 +25,7 @@
       <a href="#painel" data-rota="painel">Simulador Qualy</a>
       <a href="#retencao" data-rota="retencao">Retenção</a>
       <a href="demandas.html">Demandas</a>
+      <a href="#campanhas" data-rota="campanhas">Campanhas</a>
       <a href="#importar" data-rota="importar">Importar dados</a>
       <a href="#regras" data-rota="regras">Regras</a>
     </nav>
@@ -243,6 +244,30 @@
   </section>
 
   <!-- REGRAS -->
+  <section id="tela-campanhas" data-tela="campanhas" hidden>
+    <div class="vazio card" id="campVazio" hidden>
+      <h2>Nenhuma campanha carregada</h2>
+      <p>Escolha o arquivo de campanhas do mês (.json). Ele substitui as campanhas anteriores e fica guardado só neste navegador.</p>
+      <label class="btn primario">Atualizar campanhas do mês<input type="file" class="campArquivo" accept=".json,application/json" hidden></label>
+    </div>
+    <div id="campConteudo" hidden>
+      <div class="resumo">
+        <div class="resumo-titulo">
+          <div class="resumo-cab"><p class="sobretitulo" id="campSobre"></p><h2 id="campTitulo">Campanhas do mês</h2><div id="campAviso"></div></div>
+          <div class="acoes-imp" style="margin:0"><span id="campAnexos"></span><label class="btn">Atualizar campanhas do mês<input type="file" class="campArquivo" accept=".json,application/json" hidden></label></div>
+        </div>
+        <div class="resumo-stats cp-stats" id="campStats"></div>
+      </div>
+      <p class="msg" id="campMsg" role="status"></p>
+      <div class="cp-guia" id="campGuia"></div>
+      <div class="cp-busca">
+        <input type="search" id="campBusca" placeholder="Buscar por grupo (ex.: 2252), ID (C262338) ou nome da campanha" aria-label="Buscar campanhas">
+        <span class="muted small" id="campContagem"></span>
+      </div>
+      <div class="cp-filtros" id="campFiltros"></div>
+      <div id="campLista"></div>
+    </div>
+  </section>
   <section id="tela-regras" data-tela="regras" hidden>
     <div class="regras-topo">
       <div>
@@ -301,9 +326,10 @@
 </aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="js/motor.js?v=20261214m"></script>
-<script src="js/importador.js?v=20261214m"></script>
-<script src="js/armazenamento.js?v=20261214m"></script>
-<script src="js/app.js?v=20261214m"></script>
+<script src="js/motor.js?v=20261214o"></script>
+<script src="js/importador.js?v=20261214o"></script>
+<script src="js/armazenamento.js?v=20261214o"></script>
+<script src="js/campanhas.js?v=20261214o"></script>
+<script src="js/app.js?v=20261214o"></script>
 </body>
 </html>

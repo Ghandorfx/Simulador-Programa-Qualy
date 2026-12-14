@@ -65,7 +65,7 @@
   /* ---------- Rotas ---------- */
   function rota() {
     const r = (location.hash || '#gerencial').slice(1);
-    const tela = ['gerencial', 'painel', 'retencao', 'importar', 'regras'].includes(r) ? r : 'gerencial';
+    const tela = ['gerencial', 'painel', 'retencao', 'campanhas', 'importar', 'regras'].includes(r) ? r : 'gerencial';
     document.querySelectorAll('[data-tela]').forEach(s => { s.hidden = s.dataset.tela !== tela; });
     document.querySelectorAll('[data-rota]').forEach(a => a.removeAttribute('aria-current'));
     document.querySelectorAll('[data-rota]').forEach(a => { if (a.dataset.rota === tela) a.setAttribute('aria-current', 'page'); });
@@ -73,6 +73,7 @@
     if (tela === 'retencao') renderRetencao();
     if (tela === 'gerencial') renderGerencial();
     if (tela === 'regras') renderRegras();
+    if (tela === 'campanhas' && window.Campanhas) window.Campanhas.render();
   }
   window.addEventListener('hashchange', rota);
 
@@ -1692,5 +1693,6 @@
   $('#btnSalvarRegras').addEventListener('click', salvarRegras);
   $('#btnPadrao').addEventListener('click', () => { const u = estado.regras.ultimoMes; estado.regras = clone(M.REGRAS_PADRAO); estado.regras.ultimoMes = u; renderRegras(); msg($('#regrasMsg'), 'Valores padrão carregados. Clique em Salvar regras para aplicar.'); });
 
+  if (window.Campanhas) window.Campanhas.iniciar({ ler: A.ler, gravar: A.gravar, base: () => estado.base });
   carregar();
 }
