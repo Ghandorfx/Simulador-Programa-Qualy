@@ -181,7 +181,7 @@ b.ruim, .rec-alvo.ruim { color: var(--danger) } b.bom { color: var(--ok) }
 .rec td, .rec th { padding: 7px 7px; font-size: 12.5px } .rec td:nth-child(3) { min-width: 180px }
 .rec tr { cursor: default !important }
 @media print {
-  @page { size: A4 landscape; margin: 10mm }
+  @page { size: A4 portrait; margin: 10mm }
   :root { color-scheme: light }
   body { background: #fff !important; color: #000 }
   .topo, main, .ficha-fundo, .acoes-ficha, .no-print { display: none !important }
@@ -326,3 +326,18 @@ button.link { border: 0; background: none; color: var(--green-2); font: inherit;
 .msg-texto { width: 100%; box-sizing: border-box; font: 15px/1.5 'Hanken Grotesk', system-ui, sans-serif; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); resize: vertical }
 .msg-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px }
 .campanhas-card { grid-column: 1 / -1 }
+@media print {
+  .rec td, .rec th, .ret-cotas td, .ret-cotas th, .rec-resumo td, .rec-resumo th { font-size: 10.5px !important; padding: 4px 5px !important }
+  .rec td:nth-child(3) { min-width: 0 !important }
+  .rec small, .rec-cotas { font-size: 9px }
+  .rec .tag, .ret-cotas .tag { font-size: 9px; padding: 1px 5px }
+  .tabela { width: 100% }
+}
+@media print {
+  .ret-cotas td:nth-child(5) { min-width: 0 !important } .ret-cotas td:nth-child(3) { max-width: none }
+  .ret-cotas th, .ret-cotas td { white-space: normal !important }
+  body.lista-um-parceiro .ret-cotas th:nth-child(3), body.lista-um-parceiro .ret-cotas td:nth-child(3) { display: none }
+  body.imprimindo-lista .scroll, body.imprimindo-ret .scroll { overflow: visible }
+  .ret-cotas { width: 100%; table-layout: auto }
+}
+@media print { body.imprimindo-ret .stat span, body.imprimindo-ret .stat small { color: #333 !important } }

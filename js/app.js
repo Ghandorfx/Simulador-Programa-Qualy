@@ -1619,8 +1619,9 @@
         <p>${fmtN.format(lista.length)} cotas · ${brl(cred)} pesando${dataExt ? ` · extrato de ${dataExt.toLocaleDateString('pt-BR')}` : ''}</p>`;
     }
     document.body.classList.add(soLista ? 'imprimindo-lista' : 'imprimindo-ret');
+    if (soLista && $('#rParceiro').value) document.body.classList.add('lista-um-parceiro');
     try { window.print(); } catch (e) { /* sem impressão */ }
-    setTimeout(() => { document.body.classList.remove('imprimindo-ret', 'imprimindo-lista'); estado.retLimite = limiteAntes; renderRetencao(); }, 500);
+    setTimeout(() => { document.body.classList.remove('imprimindo-ret', 'imprimindo-lista', 'lista-um-parceiro'); estado.retLimite = limiteAntes; renderRetencao(); }, 500);
   }
   $('#retImprimir').addEventListener('click', () => imprimirRetencao(false));
   $('#rImprimirLista').addEventListener('click', () => imprimirRetencao(true));
