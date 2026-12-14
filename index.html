@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
-<link rel="stylesheet" href="css/style.css?v=20261214g">
-<link rel="stylesheet" href="css/telas.css?v=20261214g">
+<link rel="stylesheet" href="css/style.css?v=20261214i">
+<link rel="stylesheet" href="css/telas.css?v=20261214i">
 </head>
 <body>
 
@@ -270,6 +270,11 @@
         <p class="muted small">Meses do ciclo com Produção Qualy igual ou acima do percentual da meta da classificação vigente.</p>
         <div class="scroll"><table class="tabela" id="tabRegularidade"></table></div>
       </div>
+      <div class="card campanhas-card">
+        <h3>Campanhas na mensagem ao parceiro</h3>
+        <p class="muted small">Texto que entra na mensagem do botão "Mensagem" da ficha, quando o parceiro tem cotas em atraso ou canceladas. Atualize quando as campanhas mudarem e clique em Salvar regras. Deixe em branco para não incluir.</p>
+        <textarea id="pCampanhas" rows="9" class="msg-texto"></textarea>
+      </div>
     </div>
   </section>
 </main>
@@ -290,15 +295,15 @@
       <h2 id="fichaNome"></h2>
       <p class="muted small" id="fichaInfo"></p>
     </div>
-    <div class="acoes-ficha"><button class="btn" type="button" id="fichaVoltar" hidden>Voltar à lista</button><button class="btn primario" type="button" id="fichaRecuperacao" hidden>Recuperação</button><button class="btn" type="button" id="fichaImprimir" hidden>Imprimir / PDF</button><button class="btn" type="button" id="fichaFechar" aria-label="Fechar">Fechar</button></div>
+    <div class="acoes-ficha"><button class="btn" type="button" id="fichaVoltar" hidden>Voltar à lista</button><button class="btn" type="button" id="fichaMensagem">Mensagem</button><button class="btn primario" type="button" id="fichaRecuperacao" hidden>Recuperação</button><button class="btn" type="button" id="fichaImprimir" hidden>Imprimir / PDF</button><button class="btn" type="button" id="fichaFechar" aria-label="Fechar">Fechar</button></div>
   </div>
   <div class="ficha-corpo" id="fichaCorpo"></div>
 </aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="js/motor.js?v=20261214g"></script>
-<script src="js/importador.js?v=20261214g"></script>
-<script src="js/armazenamento.js?v=20261214g"></script>
-<script src="js/app.js?v=20261214g"></script>
+<script src="js/motor.js?v=20261214i"></script>
+<script src="js/importador.js?v=20261214i"></script>
+<script src="js/armazenamento.js?v=20261214i"></script>
+<script src="js/app.js?v=20261214i"></script>
 </body>
 </html>

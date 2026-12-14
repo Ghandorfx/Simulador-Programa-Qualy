@@ -22,6 +22,8 @@
     viagemInternacional: 7,
     carroDiamanteProducaoAnual: 13200000,
     regularidadePercentualMeta: 0.50,
+    textoCampanhas: 'E temos duas campanhas até 29/12 que ajudam muito nessa conversa com os clientes:\n\nAtrasadas (Natal de Oportunidades): o cliente paga só a parcela do mês e o atraso é diluído no prazo restante do plano. Vale para clientes não contemplados.\nCanceladas (Natal que Reconecta): reativação para cotas a partir de R$ 100 mil de crédito. Canceladas até outubro pagam só 50% da parcela, e o atraso também é diluído nas próximas parcelas.\nNão valem para Pontual, Pra Já e Simplificar. O ideal é fechar o acordo pelo menos 2 dias antes do vencimento da parcela.',
+    reativacaoCreditoMinimo: 100000,
     fatorRegularidade: [0, 0, 0.2, 0.4, 0.6, 0.8, 1] // índice = meses com produção mínima
   };
 

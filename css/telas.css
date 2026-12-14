@@ -320,3 +320,9 @@ button.link { border: 0; background: none; color: var(--green-2); font: inherit;
   .ficha .ficha-topo h2 { color: #000 } .ficha .ficha-topo .muted, .ficha #fichaCodigo { color: #555 }
   .ficha .ficha-corpo { background: #fff } .ficha .tabela thead th { background: #fff }
 }
+
+/* Mensagem ao parceiro */
+.msg-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 12px }
+.msg-texto { width: 100%; box-sizing: border-box; font: 15px/1.5 'Hanken Grotesk', system-ui, sans-serif; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); resize: vertical }
+.msg-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px }
+.campanhas-card { grid-column: 1 / -1 }

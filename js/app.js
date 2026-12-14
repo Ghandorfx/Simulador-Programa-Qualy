@@ -719,6 +719,156 @@
     XLSX.writeFile(wb, `Retencao-carteira-${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.xlsx`);
   }
 
+  /* ---------- Mensagem para o parceiro (WhatsApp) ---------- */
+  function planoRetencao(r, cat) {
+    const det = r.retDet, u = ultimo();
+    const rest = (u <= 6 ? 6 : 12) - u;
+    if (!det) return null;
+    const retAtual = det.credito ? det.retido / det.credito : 1;
+    const pesam = det.cotas.filter(x => x.pesa);
+    const atraso = pesam.filter(x => !/^CANCELAD/i.test(x.situacao)).sort((a, b) => b.parcelasAtraso - a.parcelasAtraso || b.diasAtraso - a.diasAtraso || b.credito - a.credito);
+    const canceladas = pesam.filter(x => /^CANCELAD/i.test(x.situacao)).sort((a, b) => (b.cancelamento || '').localeCompare(a.cancelamento || '') || b.credito - a.credito);
+    const fila = [...atraso, ...canceladas];
+    const needMes = rest > 0 ? M.retencaoMinima(r, u, 'ciclo', cat.retencao) : null;
+    let rec = null;
+    if (needMes !== null && needMes <= 1 + 1e-9) {
+      const valor = Math.max(0, needMes * det.credito - det.retido);
+      let soma = 0, n = 0;
+      while (n < fila.length && soma < valor - 1e-6) soma += fila[n++].credito;
+      if (soma >= valor - 1e-6) rec = { valor, n, nAtraso: Math.min(n, atraso.length), soma };
+    }
+    return { det, retAtual, needMes, atraso, canceladas, rec };
+  }
+
+  function textoMensagem(r, alvoNome) {
+    const regras = estado.regras, cats = regras.categorias, u = ultimo(), mp = parcial();
+    const c = estado.calc.get(r.id) || M.calcular(r, regras, u);
+    const rest = (u <= 6 ? 6 : 12) - u;
+    const ciclo = (mp || u + 1) <= 6 ? 1 : 2;
+    const sem = ciclo === 2 ? '2º semestre' : '1º semestre';
+    const mesAlvo = mp || u + 1;
+    const mesNome = M.MESES[Math.min(mesAlvo, 12) - 1].toLowerCase();
+    const quando = rest > 1 ? 'por mês até o fim do semestre' : 'no mês';
+    const mov = movimento(c);
+    const padrao = mov === 'cai' ? r.vigente : cats[Math.min(c.atual.indice + 1, cats.length - 1)].nome;
+    const cat = cats[Math.max(1, M.idxCategoria(regras, alvoNome || padrao))];
+    const alvo = cat.nome, iAlvo = M.idxCategoria(regras, alvo);
+    const L = [];
+    L.push('Pessoal, passando para atualizar sobre o Qualy.');
+    if (rest <= 0) {
+      L.push(`O ${sem} fechou como ${c.atual.classe}.`);
+      return L.join('\n');
+    }
+
+    // Retenção
+    const pr = planoRetencao(r, cat);
+    const precisaRet = pr && pr.needMes !== null && pr.needMes > pr.retAtual + 1e-9;
+    const retImpossivel = precisaRet && !pr.rec;
+    // Produção
+    const s = M.simular(r, regras, u, 'ciclo', alvo);
+    const feito = mp ? (r.prod[mp - 1] || 0) : 0;
+    const prodOk = !s || s.encerrado || s.jaAtingida || s.inalcancavel ? null : s.producaoBrutaNecessaria;
+    const faltaProd = prodOk !== null ? Math.max(0, prodOk - (rest === 1 ? feito : 0)) : 0;
+    const precisaProd = faltaProd > 0;
+    const foco = precisaRet ? 'a retenção' : precisaProd ? 'a produção' : '';
+
+    // Abertura
+    const cl1 = c.c1 ? c.c1.classe : null;
+    let abre = ciclo === 2 && cl1 ? `Vocês fecharam o 1º semestre como ${cl1}, e o 2º hoje está fechando como ${c.atual.classe}.` : `O ${sem} hoje está fechando como ${c.atual.classe}.`;
+    const quandoVirar = rest > 1 ? 'até o fim do semestre' : `em ${mesNome}`;
+    if (iAlvo > c.atual.indice) {
+      abre += mov === 'cai' && alvo === r.vigente ? ` Dá pra virar esse jogo ${quandoVirar}` : ` Dá pra subir para ${alvo} ${quandoVirar}`;
+      abre += foco ? `, e o ponto principal é ${foco}.` : '.';
+    } else {
+      abre += ` O objetivo agora é manter ${alvo}${foco ? `, e o ponto de atenção é ${foco}` : ''}.`;
+    }
+    L.push(abre);
+
+    if (pr) {
+      const nA = pr.atraso.length, totA = pr.atraso.reduce((t, x) => t + x.credito, 0);
+      const retOk = pr.needMes === null || pr.needMes <= 1e-4 ? `A retenção de ${mesNome} está em ${pct(pr.retAtual)} e já garante a média de ${alvo} no semestre.` : `A retenção de ${mesNome} está em ${pct(pr.retAtual)}, acima dos ${pctMin(pr.needMes)} necessários para ${alvo}.`;
+      if (precisaRet && !retImpossivel) {
+        const q = pr.rec, nc = q.n - q.nAtraso;
+        let como;
+        if (!nc) como = q.n === nA ? `recuperando todas elas` : `recuperando ${q.n} delas`;
+        else como = `recuperando todas elas e reativando ${nc} cancelada${nc > 1 ? 's' : ''}`;
+        L.push(`Pra fechar ${alvo}, a retenção de ${mesNome} precisa chegar a ${pctMin(pr.needMes)}. Hoje está em ${pct(pr.retAtual)}. ${nA ? `Tem ${nA} cota${nA > 1 ? 's' : ''} em atraso pesando na carteira (${brl(totA)}), e ${como} (cerca de ${brl(q.valor)} em crédito) batemos essa meta.` : `Não há cotas em atraso pesando, então o caminho é reativar ${nc} cancelada${nc > 1 ? 's' : ''} (cerca de ${brl(q.valor)} em crédito).`}`);
+      } else if (retImpossivel) {
+        L.push(`Pra fechar ${alvo}, a retenção de ${mesNome} precisaria chegar a ${pctMin(pr.needMes)}, e hoje está em ${pct(pr.retAtual)}. Mesmo recuperando todas as cotas em atraso e canceladas não chegamos lá neste ciclo, mas cada cota recuperada melhora a média do ano.`);
+      } else if (nA) {
+        L.push(`${retOk} Mesmo assim tem ${nA} cota${nA > 1 ? 's' : ''} em atraso pesando na carteira (${brl(totA)}), e vale recuperar para não correr risco.`);
+      } else {
+        L.push(retOk);
+      }
+      const temC = pr.canceladas.length;
+      if (nA || temC) {
+        const lista = nA && temC ? 'das cotas em atraso e também das canceladas' : nA ? 'das cotas em atraso' : 'das cotas canceladas';
+        let t = `Vou encaminhar também, em PDF, a listagem completa ${lista}.`;
+        if (pr.atraso.some(x => /PASSIVEL|PASSÍVEL/i.test(x.situacao || ''))) t += '\nAs primeiras da lista já estão como passível de cancelamento, então vale começar por elas.';
+        L.push(t);
+        if ((regras.textoCampanhas || '').trim()) L.push(regras.textoCampanhas.trim());
+      }
+    }
+
+    // Produção
+    if (s && !s.encerrado) {
+      const sa = ciclo === 2 ? M.simular(r, regras, u, 'anual', alvo) : null;
+      const pj = prodOk !== null ? M.projetar(r, regras, u, prodOk, precisaRet ? pr.needMes : (pr ? pr.retAtual : 1)) : null;
+      const fechaAno = ciclo === 2 && pj && M.idxCategoria(regras, pj.anual.classe) >= iAlvo;
+      const junto = precisaRet && !retImpossivel ? ', junto com a recuperação das cotas,' : '';
+      const resultado = `vocês fecham o semestre${fechaAno ? ' e o ano' : ''} como ${alvo}`;
+      let t = '';
+      if (s.inalcancavel) t = '';
+      else if (s.jaAtingida) t = `Na produção, a média do semestre já garante ${alvo}.`;
+      else if (!precisaProd) t = `Na produção, a meta de ${mesNome} (${brl(prodOk)} brutos) já foi batida.`;
+      else if (rest === 1 && !feito) t = `Na produção, ${mesNome} ainda está zerado. Com ${brl(prodOk)} brutos no mês${junto} ${resultado}.`;
+      else if (rest === 1) t = `Na produção, ${mesNome} já tem ${brl(feito)} brutos. Faltam ${brl(faltaProd)} para chegar aos ${brl(prodOk)} do mês, e com isso${junto} ${resultado}.`;
+      else t = `Na produção, a meta é de ${brl(prodOk)} brutos ${quando}${junto ? junto.replace(/,$/, '') + ',' : ''} e com isso ${resultado}.`.replace(' brutos por mês até o fim do semestre, junto', ' brutos por mês até o fim do semestre. Com isso, junto');
+      if (t && sa && !sa.encerrado && !sa.inalcancavel && !sa.jaAtingida && precisaProd && sa.producaoBrutaNecessaria < prodOk - 1) t += ` Só pra garantir o ano, são ${brl(Math.max(0, sa.producaoBrutaNecessaria - (rest === 1 ? feito : 0)))}${rest > 1 ? ' por mês' : ''}.`;
+      if (t) L.push(t);
+    }
+
+    // Resumo
+    const R = [];
+    if (pr && precisaRet && !retImpossivel) {
+      const q = pr.rec, nc = q.n - q.nAtraso;
+      if (q.nAtraso) R.push(`✔️ Recuperar ${q.nAtraso === pr.atraso.length ? `as ${q.nAtraso}` : `${q.nAtraso} das ${pr.atraso.length}`} cotas em atraso`.replace('as 1 cotas', 'a cota').replace(/(\d+) das (\d+) cotas/, (m, a, b) => `${a} das ${b} cotas`));
+      if (nc) R.push(`✔️ Reativar ${nc} cota${nc > 1 ? 's' : ''} cancelada${nc > 1 ? 's' : ''}`);
+    } else if (pr && pr.atraso.length) R.push(`✔️ Recuperar as cotas em atraso`);
+    if (pr && pr.canceladas.some(x => x.credito >= (regras.reativacaoCreditoMinimo || 0)) && !(precisaRet && pr.rec && pr.rec.n > pr.rec.nAtraso)) R.push('✔️ Reativar as canceladas que se encaixam na campanha');
+    if (precisaProd) R.push(`✔️ Produzir ${brl(faltaProd)} brutos${rest > 1 ? ' por mês' : ''}`);
+    if (R.length && !retImpossivel) {
+      const pjF = prodOk !== null ? M.projetar(r, regras, u, prodOk, precisaRet ? pr.needMes : (pr ? pr.retAtual : 1)) : null;
+      const ano = ciclo === 2 && pjF && M.idxCategoria(regras, pjF.anual.classe) >= iAlvo;
+      L.push(`Resumo pra ${rest > 1 ? 'o semestre' : mesNome}\n${R.join('\n')}\n🏆 ${alvo} no semestre${ano ? ' e no ano' : ''}`);
+    }
+    return L.join('\n\n');
+  }
+
+  function abrirMensagem(r, alvoNome) {
+    const regras = estado.regras, cats = regras.categorias;
+    const c = estado.calc.get(r.id) || M.calcular(r, regras, ultimo());
+    const padrao = movimento(c) === 'cai' ? r.vigente : cats[Math.min(c.atual.indice + 1, cats.length - 1)].nome;
+    const alvo = cats[Math.max(1, M.idxCategoria(regras, alvoNome || padrao))].nome;
+    $('#janelaTitulo').textContent = `Mensagem · ${r.nome}`;
+    $('#janelaCorpo').innerHTML = `
+      <div class="msg-cab"><label class="campo-linha">Meta<select id="msgAlvo">${cats.slice(1).map(k => `<option ${k.nome === alvo ? 'selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label>
+        <span class="muted small">${r.retDet ? `Retenção do extrato de ${new Date(r.retDet.em).toLocaleDateString('pt-BR')}` : 'Sem extrato de retenção importado'}</span></div>
+      <textarea id="msgTexto" class="msg-texto" spellcheck="false"></textarea>
+      <p class="muted small">Pode editar o texto antes de enviar. O trecho das campanhas é alterado na aba Regras.</p>
+      <div class="msg-acoes"><button class="btn" type="button" id="msgCopiar">Copiar</button><button class="btn primario" type="button" id="msgWpp">Abrir no WhatsApp</button><span class="msg" id="msgOk" role="status"></span></div>`;
+    const ta = $('#msgTexto');
+    ta.value = textoMensagem(r, alvo);
+    ta.rows = Math.min(24, ta.value.split('\n').length + 2);
+    $('#msgAlvo').addEventListener('change', e => abrirMensagem(r, e.target.value));
+    $('#msgCopiar').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand('copy'); }
+      $('#msgOk').textContent = 'Copiado. É só colar no WhatsApp.';
+    });
+    $('#msgWpp').addEventListener('click', () => window.open('https://wa.me/?text=' + encodeURIComponent(ta.value), '_blank', 'noopener'));
+    $('#janela').hidden = false; $('#janelaFundo').hidden = false;
+  }
+
   /* ---------- Recuperação de retenção ---------- */
   function renderRecuperacao(r, alvoNome) {
     const regras = estado.regras, cats = regras.categorias, u = ultimo(), mp = parcial();
@@ -1375,6 +1525,7 @@
       p('pInt', 'Pontos mínimos viagem internacional', R.viagemInternacional) +
       p('pCarro', 'Produção Qualy anual mínima: veículo Diamante (R$)', fmtN.format(R.carroDiamanteProducaoAnual)) +
       p('pReg', 'Regularidade: % da meta vigente no mês', (R.regularidadePercentualMeta * 100).toLocaleString('pt-BR'));
+    $('#pCampanhas').value = R.textoCampanhas || '';
     if (!R.ultimoMes) $('#pUltimo').value = 'auto';
     $('#tabRegularidade').innerHTML = `<thead><tr><th>Meses com produção mínima</th><th class="num">Fator (%)</th></tr></thead><tbody>` +
       [6, 5, 4, 3, 2, 1, 0].map(n => `<tr><td>${n} ${n === 1 ? 'mês' : 'meses'}</td><td><input type="text" inputmode="decimal" data-reg="${n}" value="${(R.fatorRegularidade[n] * 100).toLocaleString('pt-BR')}" aria-label="Fator para ${n} meses"></td></tr>`).join('') + '</tbody>';
@@ -1399,6 +1550,7 @@
     R.viagemInternacional = n($('#pInt').value) ?? R.viagemInternacional;
     R.carroDiamanteProducaoAnual = n($('#pCarro').value) ?? R.carroDiamanteProducaoAnual;
     R.regularidadePercentualMeta = frac($('#pReg').value) ?? R.regularidadePercentualMeta;
+    R.textoCampanhas = $('#pCampanhas').value;
     document.querySelectorAll('[data-reg]').forEach(inp => { const x = frac(inp.value); if (x !== null) R.fatorRegularidade[+inp.dataset.reg] = x; });
     if (erro) { msg($('#regrasMsg'), erro, 'erro'); return; }
     estado.regras = R;
@@ -1489,6 +1641,7 @@
     const t = estado.listaAberta; if (t) { $('#fichaVoltar').hidden = true; abrirLista(t); }
   });
   $('#fichaRecuperacao').addEventListener('click', () => { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) renderRecuperacao(r); });
+  $('#fichaMensagem').addEventListener('click', () => { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) abrirMensagem(r); });
   $('#fichaImprimir').addEventListener('click', () => { try { window.print(); } catch (e) { /* impressão indisponível */ } });
   $('#fichaCorpo').addEventListener('click', e => {
     const ver = e.target.closest('[data-ver]'); if (ver) { abrirFicha(ver.dataset.ver); return; }
