@@ -30,8 +30,21 @@
   const salvar = () => A.gravar('demandas', estado.demandas);
 
   async function carregar() {
-    const [base, dem] = await Promise.all([A.ler('base'), A.ler('demandas')]);
-    if (base && Array.isArray(base.registros)) {
+    const dem = await A.ler('demandas');
+    if (Array.isArray(dem)) estado.demandas = dem.map(migrar);
+    await carregarBase();
+  }
+
+  // Lê a carteira importada no Gerencial (de novo sempre que a página volta a ficar visível)
+  let assinaturaBase = '';
+  async function carregarBase() {
+    const base = await A.ler('base');
+    const regs = base && Array.isArray(base.registros) ? base.registros : [];
+    const assinatura = regs.length + '|' + (base && base.atualizadoBI || '');
+    if (assinatura === assinaturaBase) return;
+    assinaturaBase = assinatura;
+    estado.parceiros = [];
+    if (regs.length) {
       const vistos = new Set();
       for (const r of base.registros) {
         if (!r || !r.nome) continue;
@@ -43,7 +56,7 @@
       }
       estado.parceiros.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     }
-    if (Array.isArray(dem)) estado.demandas = dem.map(migrar);
+    if (await vincularLivres()) await salvar();
     atualizarSetores();
     $('#dlParceiros').innerHTML = estado.parceiros.map(p => `<option value="${esc(p.nome)}">${esc(p.id)}</option>`).join('');
     render();
@@ -60,6 +73,17 @@
     d.setor = d.setor || '';
     d.atualizada = d.atualizada || d.finalizada || d.criada;
     return d;
+  }
+  // Demandas registradas antes da carteira carregar: se o texto do parceiro é um código ou nome da carteira, vincula
+  async function vincularLivres() {
+    let mudou = false;
+    for (const d of estado.demandas) {
+      if (d.parceiroId || !d.parceiroNome) continue;
+      const t = norm(d.parceiroNome);
+      const p = estado.parceiros.find(x => norm(x.id) === t || norm(x.nome) === t);
+      if (p) { d.parceiroId = p.id; d.parceiroNome = p.nome; mudou = true; }
+    }
+    return mudou;
   }
   const registrar = (d, txt, tipo = 'sis') => { const em = Date.now(); d.hist.push({ em, tipo, txt }); d.atualizada = em; };
   function atualizarSetores() {
@@ -333,7 +357,7 @@
 
     $('#nPend').textContent = pend.length; $('#nFin').textContent = fin.length;
     document.querySelectorAll('#abas [data-aba]').forEach(b => b.setAttribute('aria-selected', b.dataset.aba === estado.aba));
-    $('#statusBase').textContent = estado.parceiros.length ? `${estado.parceiros.length.toLocaleString('pt-BR')} parceiros da carteira` : 'Carteira não importada';
+    $('#statusBase').innerHTML = estado.parceiros.length ? `${estado.parceiros.length.toLocaleString('pt-BR')} parceiros da carteira` : 'Carteira não importada · <a href="index.html#importar" style="color:#6ff0b5">importar</a>';
 
     renderLado(pend);
 
@@ -435,5 +459,7 @@
     } catch (_) { aviso('Esse arquivo não é uma cópia de demandas válida.'); }
   });
 
+  window.addEventListener('focus', carregarBase);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) carregarBase(); });
   carregar();
 }
