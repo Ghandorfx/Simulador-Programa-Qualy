@@ -296,5 +296,5 @@ button.link { border: 0; background: none; color: var(--green-2); font: inherit;
 .evo-cel em { display: block; font-style: normal; font-weight: 700; font-size: 11px } .evo-cel em.sobe { color: var(--ok) } .evo-cel em.cai { color: var(--danger) }
 .evo-cel.ciclo2 { grid-column-start: 1 }
 
-.rec-valor{display:block;margin-top:4px;font-size:.78rem;line-height:1.35;color:var(--texto,#222);white-space:nowrap}
-.rec-valor b{color:#b42318}
+.rec-valor{display:block;color:var(--ink);font-size:1rem;white-space:nowrap}
+.rec-cotas{display:block;margin-top:2px;color:var(--muted);font-size:.78rem;white-space:nowrap}
