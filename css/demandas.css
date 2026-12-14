@@ -1,0 +1,92 @@
+/* Controle de demandas */
+textarea { font: inherit; color: inherit }
+h1 { font-size: clamp(26px, 3.2vw, 36px); font-weight: 800; letter-spacing: -.01em }
+.sobretitulo { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #6ff0b5 }
+kbd { font: 600 12px/1 'Hanken Grotesk', sans-serif; padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2) }
+
+/* Registro rápido */
+.captura { background: var(--green); color: #fff; border-radius: 14px; padding: clamp(20px, 3vw, 30px); margin-bottom: 20px }
+.captura-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 24px; margin-bottom: 18px }
+.kpis-d { display: flex; flex-wrap: wrap; gap: 8px }
+.kpi-d { background: rgba(255,255,255,.08); border: 0; color: #fff; font: inherit; border-radius: 10px; padding: 9px 14px; text-align: left; cursor: pointer; min-width: 118px }
+.kpi-d:hover { background: rgba(255,255,255,.15) }
+.kpi-d b { display: block; font-size: 22px; line-height: 1.15; font-variant-numeric: tabular-nums }
+.kpi-d span { display: block; font-size: 12px; color: #cfe6da }
+.kpi-d.alerta b { color: #ffc89f }
+
+.caixa { position: relative }
+.caixa-campo { display: flex; align-items: center; gap: 10px; background: #fff; color: #14201a; border-radius: 12px; padding: 6px 6px 6px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.18) }
+.caixa-campo > i { font-size: 22px; color: #0c7a4c; flex: none }
+.caixa-campo input { flex: 1; border: 0; outline: 0; background: transparent; color: #14201a; font-size: 18px; min-height: 48px; padding: 0 }
+.caixa-campo input::placeholder { color: #7d8a83 }
+.caixa-campo .btn.primario { background: #0c7a4c; border-color: #0c7a4c; color: #fff; min-height: 48px }
+.tag-parceiro { flex: none; display: inline-flex; align-items: center; gap: 6px; background: #e3f5ec; color: #0b3b2a; font-weight: 700; font-size: 14px; border-radius: 8px; padding: 6px 6px 6px 10px; max-width: 45% }
+.tag-parceiro span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tag-parceiro button { border: 0; background: transparent; cursor: pointer; color: #0b3b2a; padding: 0 2px; font-size: 16px; line-height: 1 }
+.sugestoes { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; list-style: none; margin: 0; padding: 6px; background: #fff; color: #14201a; border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.22); max-height: 320px; overflow: auto }
+.sugestoes li { padding: 9px 12px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px }
+.sugestoes li small { color: #5d6b63; white-space: nowrap }
+.sugestoes li[aria-selected=true], .sugestoes li:hover { background: #e3f5ec }
+.sugestoes li b { font-weight: 700 }
+.dica { margin: 12px 0 0; font-size: 13px; color: #b9d6c7 }
+
+/* Layout */
+.layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; align-items: start }
+@media (max-width: 860px) { .layout { grid-template-columns: 1fr } .lado { order: 2 } }
+.lado { padding: 16px; position: sticky; top: 84px; max-height: calc(100vh - 104px); display: flex; flex-direction: column; gap: 10px }
+@media (max-width: 860px) { .lado { position: static; max-height: none } }
+.lado-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+input[type=search], .janela-d input, .janela-d select, .janela-d textarea { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card) }
+.janela-d textarea { resize: vertical; min-height: 0 }
+.lista-parceiros { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 }
+.lista-parceiros button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 0; background: transparent; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; font-size: 14px }
+.lista-parceiros button:hover { background: color-mix(in srgb, var(--green-2) 8%, transparent) }
+.lista-parceiros button[aria-pressed=true] { background: color-mix(in srgb, var(--green-2) 16%, transparent); font-weight: 700 }
+.lista-parceiros .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cont { flex: none; font-size: 12px; font-weight: 700; min-width: 24px; text-align: center; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: light-dark(#9a4410, #ffc89f) }
+.cont.zero { background: transparent; color: var(--muted); font-weight: 500 }
+.lado-sep { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 12px 10px 4px }
+
+/* Barra e abas */
+.barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px }
+.barra input[type=search] { max-width: 280px }
+.abas { display: inline-flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px; gap: 2px }
+.abas button { border: 0; background: transparent; padding: 8px 14px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 14px; color: var(--muted) }
+.abas button[aria-selected=true] { background: var(--green-2); color: light-dark(#fff, #06140d) }
+.abas span { font-variant-numeric: tabular-nums; opacity: .85 }
+.filtro-ativo { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 14px }
+.filtro-ativo button { border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 4px 10px; cursor: pointer; font-size: 13px }
+
+/* Itens */
+.grupo { margin-bottom: 18px }
+.grupo-tit { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px 4px }
+.item { display: flex; align-items: flex-start; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 6px }
+.item.urgente { border-left: 4px solid var(--accent) }
+.item.feita .desc { text-decoration: line-through; color: var(--muted) }
+.check { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); background: transparent; cursor: pointer; display: grid; place-items: center; color: transparent; margin-top: 1px }
+.check:hover { border-color: var(--green-2); color: var(--green-2) }
+.item.feita .check { background: var(--green-2); border-color: var(--green-2); color: light-dark(#fff, #06140d) }
+.item-corpo { flex: 1; cursor: pointer }
+.desc { font-weight: 600; overflow-wrap: anywhere }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: 13px; color: var(--muted) }
+.meta .parc { color: var(--green-2); font-weight: 700 }
+.meta .atraso { color: var(--danger); font-weight: 700 }
+.meta .urg { color: var(--accent); font-weight: 700 }
+.meta i { font-size: 14px; vertical-align: -2px }
+.vazio-d { text-align: center; padding: 40px 20px; color: var(--muted) }
+.vazio-d i { font-size: 34px; display: block; margin-bottom: 8px; color: var(--green-2) }
+.rodape-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 8px }
+
+/* Janela de edição */
+.ficha-fundo { position: fixed; inset: 0; background: rgba(5,15,10,.5); z-index: 40 }
+.janela-d { position: fixed; z-index: 41; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3) }
+.janela-d form { display: flex; flex-direction: column; gap: 12px }
+.janela-d label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted) }
+.janela-d label > * { color: var(--ink); font-weight: 400; font-size: 15px }
+.janela-cab { display: flex; justify-content: space-between; align-items: center }
+.grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.janela-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px }
+
+/* Aviso */
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; background: #14201a; color: #fff; border-radius: 10px; padding: 10px 12px 10px 16px; display: flex; align-items: center; gap: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); font-size: 14px; max-width: calc(100vw - 24px) }
+.toast button { border: 0; background: rgba(255,255,255,.12); color: #6ff0b5; font-weight: 700; padding: 6px 10px; border-radius: 7px; cursor: pointer }

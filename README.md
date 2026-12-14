@@ -10,6 +10,10 @@ Gerencial da carteira de representantes (produção, retenção, atividade e ten
 4. No **Painel**, use a busca e os filtros (GN, bandeira, canal, classificação, movimento) e clique em um comissionado para abrir a ficha completa.
 5. Em **Regras**, ajuste faixas e parâmetros do programa quando houver mudança no regulamento.
 
+## Demandas
+
+A página `demandas.html` controla as demandas do dia a dia por parceiro. Digite o nome do parceiro, escolha na lista, escreva a demanda e aperte Enter. Os parceiros vêm da base importada no Gerencial. Cada demanda pode ser finalizada com um clique, editada (prazo, prioridade, observação) e exportada para Excel.
+
 ## Onde os dados ficam
 
 A base importada fica salva **no navegador** de quem usa o site (IndexedDB). Nada é enviado para servidor. Para levar a base para outro computador, use **Exportar cópia (.json)** e depois **Restaurar cópia** no outro navegador.
@@ -28,6 +32,9 @@ js/motor.js           regras e cálculos do programa
 js/importador.js      leitura das planilhas
 js/armazenamento.js   persistência no navegador
 js/app.js             interface
+demandas.html         controle de demandas
+css/demandas.css      estilos das demandas
+js/demandas.js        lógica das demandas
 ```
 
 ## Regras implementadas

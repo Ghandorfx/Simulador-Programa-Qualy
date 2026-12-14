@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demandas · Gerencial Multiplataforma</title>
+<meta name="description" content="Controle de demandas por parceiro: registro rápido, pendentes e finalizadas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/demandas.css">
+</head>
+<body>
+
+<header class="topo">
+  <div class="topo-in">
+    <div class="marca">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#2fd08a"/><path d="M8 19V9h6.5a3.5 3.5 0 0 1 0 7H8m6 0 5 3" fill="none" stroke="#0b3b2a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Gerencial Multiplataforma
+    </div>
+    <nav class="nav" aria-label="Seções">
+      <a href="index.html#gerencial">Gerencial</a>
+      <a href="index.html#painel">Simulador Qualy</a>
+      <a href="index.html#retencao">Retenção</a>
+      <a href="demandas.html" aria-current="page">Demandas</a>
+    </nav>
+    <div class="status-base" id="statusBase">Carregando…</div>
+  </div>
+</header>
+
+<main>
+  <!-- REGISTRO RÁPIDO -->
+  <section class="captura">
+    <div class="captura-cab">
+      <div>
+        <p class="sobretitulo">Controle de demandas</p>
+        <h1>O que chegou agora?</h1>
+      </div>
+      <div class="kpis-d" id="kpis"></div>
+    </div>
+    <form class="caixa" id="form" autocomplete="off">
+      <div class="caixa-campo">
+        <i class="ti ti-plus" aria-hidden="true"></i>
+        <span class="tag-parceiro" id="tagParceiro" hidden></span>
+        <input id="entrada" type="text" placeholder="Parceiro – o que precisa ser feito" aria-label="Nova demanda" aria-autocomplete="list" aria-controls="sugestoes">
+        <button class="btn primario" type="submit">Registrar</button>
+      </div>
+      <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
+    </form>
+    <p class="dica">Comece pelo nome do parceiro e escolha na lista (<kbd>Tab</kbd> ou clique). Depois escreva a demanda e aperte <kbd>Enter</kbd>. Termine com <b>!</b> para marcar como urgente. Sem parceiro? Escreva só a demanda.</p>
+  </section>
+
+  <div class="layout">
+    <!-- PARCEIROS -->
+    <aside class="lado card">
+      <div class="lado-cab">
+        <h3>Parceiros</h3>
+        <span class="muted small" id="ladoInfo"></span>
+      </div>
+      <input type="search" id="buscaParceiro" placeholder="Filtrar parceiros" aria-label="Filtrar parceiros">
+      <ul class="lista-parceiros" id="listaParceiros"></ul>
+    </aside>
+
+    <!-- LISTA -->
+    <section class="principal">
+      <div class="barra">
+        <div class="abas" role="tablist" id="abas">
+          <button role="tab" data-aba="pendente" aria-selected="true">Pendentes <span id="nPend"></span></button>
+          <button role="tab" data-aba="finalizada">Finalizadas <span id="nFin"></span></button>
+          <button role="tab" data-aba="todas">Todas</button>
+        </div>
+        <input type="search" id="busca" placeholder="Buscar demanda" aria-label="Buscar demanda">
+      </div>
+      <div class="filtro-ativo" id="filtroAtivo" hidden></div>
+      <div id="lista"></div>
+      <div class="rodape-acoes">
+        <button class="btn" type="button" id="btnCsv"><i class="ti ti-file-spreadsheet"></i> Exportar para Excel (.csv)</button>
+        <button class="btn" type="button" id="btnBackup"><i class="ti ti-download"></i> Exportar cópia (.json)</button>
+        <label class="btn" for="arqRestaurar"><i class="ti ti-upload"></i> Restaurar cópia</label>
+        <input type="file" id="arqRestaurar" accept=".json,application/json" hidden>
+      </div>
+      <p class="muted small">As demandas ficam salvas neste navegador, junto com a base do Gerencial. Para usar em outro computador, exporte a cópia e restaure lá.</p>
+    </section>
+  </div>
+</main>
+
+<!-- EDIÇÃO -->
+<div class="ficha-fundo" id="fundo" hidden></div>
+<div class="janela-d card" id="janela" hidden role="dialog" aria-modal="true" aria-labelledby="janelaTitulo">
+  <form id="formEdit">
+    <div class="janela-cab"><h3 id="janelaTitulo">Editar demanda</h3><button class="btn" type="button" id="fechar" aria-label="Fechar"><i class="ti ti-x"></i></button></div>
+    <label>Demanda<textarea id="eDesc" rows="3" required></textarea></label>
+    <label>Parceiro<input id="eParc" list="dlParceiros" placeholder="Sem parceiro"></label>
+    <datalist id="dlParceiros"></datalist>
+    <div class="grade2">
+      <label>Prazo<input id="ePrazo" type="date"></label>
+      <label>Prioridade<select id="ePrio"><option value="normal">Normal</option><option value="urgente">Urgente</option></select></label>
+    </div>
+    <label>Observação<textarea id="eObs" rows="2" placeholder="Opcional"></textarea></label>
+    <p class="muted small" id="eInfo"></p>
+    <div class="janela-acoes">
+      <button class="btn perigo" type="button" id="eExcluir"><i class="ti ti-trash"></i> Excluir</button>
+      <span style="flex:1"></span>
+      <button class="btn" type="button" id="eStatus"></button>
+      <button class="btn primario" type="submit">Salvar</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="js/armazenamento.js"></script>
+<script src="js/demandas.js"></script>
+</body>
+</html>
