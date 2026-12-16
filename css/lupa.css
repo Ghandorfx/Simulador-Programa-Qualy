@@ -1,0 +1,35 @@
+/* Lupa do topo: campanhas por grupo */
+.lupa-btn + .status-base { margin-left: 0 }
+.lupa-btn { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); color: #fff; font: 600 14px/1 'Hanken Grotesk', sans-serif; padding: 9px 14px; border-radius: 99px; cursor: pointer }
+.lupa-btn:hover, .lupa-btn[aria-expanded=true] { background: #fff; color: #0b3b2a; border-color: #fff }
+
+.lupa-painel { position: fixed; z-index: 60; top: 72px; right: 16px; width: min(460px, calc(100vw - 24px)); max-height: calc(100vh - 92px); overflow: auto; background: #fff; color: #14201a; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.35); padding: 14px; font-family: 'Hanken Grotesk', sans-serif; color-scheme: light }
+.lupa-campo { display: flex; align-items: center; gap: 10px; border: 2px solid #0c7a4c; border-radius: 10px; padding: 4px 6px 4px 12px; color: #0c7a4c }
+.lupa-campo input { flex: 1; border: 0; outline: 0; background: transparent; color: #14201a; font: 600 18px/1.2 'Hanken Grotesk', sans-serif; min-height: 40px; padding: 0 }
+.lupa-campo input::placeholder { color: #7d8a83; font-weight: 500 }
+.lupa-fechar { border: 0; background: transparent; color: #5d6b63; font-size: 24px; line-height: 1; cursor: pointer; padding: 4px 8px; border-radius: 6px }
+.lupa-fechar:hover { background: #eef5f1 }
+
+.lupa-res { margin-top: 12px; font-size: 14px }
+.lupa-vazio { color: #5d6b63; text-align: center; padding: 14px 8px; margin: 0 }
+.lupa-vazio a { color: #0c7a4c; font-weight: 700 }
+.lupa-velho { background: #fff4e8; color: #8a3d0c; border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; font-size: 13px }
+.lupa-resumo { margin: 0 0 10px }
+.lupa-resumo small { color: #5d6b63 }
+.lupa-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px }
+.lupa-item { background: #f2f8f4; border: 1px solid #d9e9df; border-radius: 10px; padding: 10px 12px }
+.lupa-item p { margin: 6px 0 0 }
+.lupa-item .lupa-sub { color: #5d6b63; font-size: 13px; margin-top: 4px }
+.lupa-item-cab { display: flex; justify-content: space-between; gap: 10px; align-items: baseline }
+.lupa-item-cab b { font-size: 15px }
+.lupa-id { font-size: 12px; color: #5d6b63; white-space: nowrap }
+.lupa-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px }
+.lupa-tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: #e1efe7; color: #0b3b2a }
+.lupa-tag.uso-exclusiva { background: #fde8d8; color: #8a3d0c }
+.lupa-tag.uso-interno, .lupa-tag.uso-canal { background: #e6e3fb; color: #3d3291 }
+.lupa-sem { margin-top: 12px; color: #5d6b63; font-size: 13px }
+.lupa-sem summary { cursor: pointer }
+.lupa-sem ul { margin: 6px 0 0; padding-left: 18px }
+.lupa-ver { margin-top: 12px; width: 100%; border: 0; border-radius: 8px; background: #0c7a4c; color: #fff; font: 700 14px/1 'Hanken Grotesk', sans-serif; padding: 12px; cursor: pointer }
+.lupa-ver:hover { background: #0b3b2a }
+@media print { .lupa-btn, .lupa-painel { display: none !important } }
