@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css">
-<link rel="stylesheet" href="css/style.css?v=20261214r">
-<link rel="stylesheet" href="css/telas.css?v=20261214r">
+<link rel="stylesheet" href="css/style.css?v=20261216b">
+<link rel="stylesheet" href="css/telas.css?v=20261216b">
 <link rel="stylesheet" href="css/lupa.css?v=2">
 </head>
 <body>
@@ -260,11 +260,12 @@
         <div class="resumo-stats cp-stats" id="campStats"></div>
       </div>
       <p class="msg" id="campMsg" role="status"></p>
-      <div class="cp-guia" id="campGuia"></div>
       <div class="cp-busca">
-        <input type="search" id="campBusca" placeholder="Buscar por grupo (ex.: 2252), ID (C262338) ou nome da campanha" aria-label="Buscar campanhas">
+        <label class="cp-lupa"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><input type="search" id="campBusca" inputmode="search" autocomplete="off" placeholder="Digite o número do grupo (ex.: 2252) para ver as campanhas dele" aria-label="Buscar campanhas por grupo, ID ou nome"></label>
         <span class="muted small" id="campContagem"></span>
       </div>
+      <div id="campResultado"></div>
+      <div class="cp-guia" id="campGuia"></div>
       <div class="cp-filtros" id="campFiltros"></div>
       <div id="campLista"></div>
     </div>
@@ -327,11 +328,11 @@
 </aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="js/motor.js?v=20261214r"></script>
-<script src="js/importador.js?v=20261214r"></script>
-<script src="js/armazenamento.js?v=20261214r"></script>
-<script src="js/campanhas.js?v=20261214r"></script>
-<script src="js/app.js?v=20261214r"></script>
+<script src="js/motor.js?v=20261216b"></script>
+<script src="js/importador.js?v=20261216b"></script>
+<script src="js/armazenamento.js?v=20261216b"></script>
+<script src="js/campanhas.js?v=20261216b"></script>
+<script src="js/app.js?v=20261216b"></script>
 <script src="js/lupa.js?v=2"></script>
 </body>
 </html>

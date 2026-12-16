@@ -9,6 +9,8 @@
   const ROT_USO = { todos: 'Todos os canais', exclusiva: 'Exclusiva', canal: 'Canal', interno: 'Uso interno' };
   const FILTROS = [['', 'Todas'], ['todos', 'Todos os canais'], ['exclusiva', 'Exclusivas'], ['canal', 'Do canal'], ['interno', 'Uso interno'], ['ret', 'Retenção e reativação']];
   const normG = g => String(g || '').replace(/\D/g, '').replace(/^0+/, '');
+  // "2252", "002252" ou "2252/123" (grupo/cota) viram o grupo 2252
+  const grupoDaBusca = q => { const m = String(q || '').trim().match(/^0*(\d{3,6})(?:\s*[\/\-]\s*\d+)?$/); return m ? m[1] : ''; };
 
   let ctx = null, dados = null, filtro = '', busca = '';
 
@@ -101,8 +103,31 @@
     </article>`;
   }
 
+  function resultadoGrupo(gq, cs) {
+    const naLista = cs.filter(c => (c.grupos || []).some(x => normG(x.g) === gq));
+    const idsLista = new Set(naLista.map(c => c.id));
+    const linhaC = (c, det, cls) => `<li class="${cls || ''} uso-${esc(c.uso)}"><div><span class="cp-uso">${esc(c.usoTexto || ROT_USO[c.uso] || '')}</span>${c.id ? ` <span class="cp-id">${esc(c.id)}</span>` : ''}</div><b>${esc(c.nome)}</b><span>${esc(c.beneficio)}</span>${det ? `<small>${det}</small>` : ''}</li>`;
+    const det = c => { const x = c.grupos.find(y => normG(y.g) === gq); return [x.rotulo, x.faixa ? 'Faixa ' + x.faixa.replace('F.', '') : '', x.vagas ? x.vagas + ' vagas' : '', c.vigencia].filter(Boolean).map(esc).join(' · '); };
+    const semLista = cs.filter(c => !(c.grupos || []).length);
+    const vale = [], naoVale = [];
+    semLista.forEach(c => {
+      const rg = c.regraGrupo || { tipo: 'todos', texto: c.gruposTexto };
+      if (rg.tipo === 'exceto') {
+        const bate = (rg.ids || []).some(id => cs.some(o => o.id === id && (o.grupos || []).some(x => normG(x.g) === gq)));
+        (bate ? naoVale : vale).push([c, bate ? `Não vale: ${esc(rg.motivo || 'grupo excluído')}.` : `Vale: o grupo não está ${esc((rg.motivo || '').replace(/^grupo está /, '')) || 'nas campanhas excluídas'}. ${esc(c.excecoes ? 'Fora: ' + c.excecoes : '')}`]);
+      } else vale.push([c, esc(rg.texto || c.gruposTexto || '')]);
+    });
+    return `<div class="cp-res">
+      <h3><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg> Grupo ${esc(gq)}</h3>
+      <p class="cp-res-sub">${naLista.length ? `Está na lista de <b>${naLista.length} ${naLista.length === 1 ? 'campanha' : 'campanhas'}</b>.` : 'Não está na lista de grupos de nenhuma campanha.'} Confira sempre o produto, a faixa e as exceções no regulamento.</p>
+      ${naLista.length ? `<h4>Na lista de grupos da campanha</h4><ul class="cp-res-lista">${naLista.map(c => linhaC(c, det(c))).join('')}</ul>` : ''}
+      ${vale.length ? `<h4>Também podem valer (campanhas sem lista de grupos)</h4><ul class="cp-res-lista">${vale.map(([c, d]) => linhaC(c, d, 'sem')).join('')}</ul>` : ''}
+      ${naoVale.length ? `<h4>Não valem para este grupo</h4><ul class="cp-res-lista">${naoVale.map(([c, d]) => linhaC(c, d, 'nao')).join('')}</ul>` : ''}
+    </div>`;
+  }
+
   function filtrar(lista) {
-    const q = busca.trim().toLowerCase(), gq = /^\d{3,6}$/.test(q) ? normG(q) : '';
+    const q = busca.trim().toLowerCase(), gq = grupoDaBusca(q);
     return lista.filter(c => {
       if (filtro === 'ret' ? c.familia !== 'Retenção e reativação' : filtro && c.uso !== filtro) return false;
       if (!q) return true;
@@ -136,12 +161,10 @@
 
     $('#campFiltros').innerHTML = FILTROS.map(([k, t]) => `<button type="button" class="cp-f${filtro === k ? ' on' : ''}" data-filtro="${k}">${t}${k ? ` <i>${cont(k)}</i>` : ''}</button>`).join('');
     const lista = filtrar(cs);
-    const q = busca.trim(), gq = /^\d{3,6}$/.test(q) ? normG(q) : '';
-    let topo = '';
-    if (gq) {
-      const achou = cs.filter(c => (c.grupos || []).some(x => normG(x.g) === gq));
-      topo = `<div class="cp-achado">${achou.length ? `<b>Grupo ${esc(gq)}</b> está em ${achou.length} ${achou.length === 1 ? 'campanha' : 'campanhas'}: ${achou.map(c => { const x = c.grupos.find(y => normG(y.g) === gq); return `${esc(c.nome)}${x.rotulo ? ` (${esc(x.rotulo)})` : ''}`; }).join(' · ')}.` : `<b>Grupo ${esc(gq)}</b> não aparece na lista de grupos de nenhuma campanha. Ainda pode valer em campanhas sem lista de grupos (Carta na Manga, retenção, reativação, bônus por cota vendida).`}</div>`;
-    }
+    const q = busca.trim(), gq = grupoDaBusca(q);
+    $('#campResultado').innerHTML = gq ? resultadoGrupo(gq, cs) : '';
+    $('#campGuia').hidden = !!q;
+    const topo = gq ? `<p class="muted small cp-abaixo">Abaixo, os quadros completos das campanhas em que o grupo ${esc(gq)} está na lista.</p>` : '';
     const familias = [...new Set(lista.map(c => c.familia || 'Outras'))];
     $('#campLista').innerHTML = topo + (lista.length ? familias.map(f => `<h2 class="cp-fam">${esc(f)}</h2><div class="cp-grade">${lista.filter(c => (c.familia || 'Outras') === f).map(c => cartao(c, gq)).join('')}</div>`).join('') : '<p class="muted" style="padding:20px 0">Nenhuma campanha com esse filtro.</p>');
     $('#campContagem').textContent = `${lista.length} de ${cs.length} campanhas`;
