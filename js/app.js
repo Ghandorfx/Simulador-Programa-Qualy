@@ -1602,9 +1602,31 @@
     const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
+  // Cópia completa: tudo o que o site guarda neste navegador, num arquivo só
+  const CHAVES_COPIA = ['base', 'regras', 'historico', 'recuperadas', 'diario', 'prefs', 'campanhas', 'demandas'];
+  async function exportarCopia() {
+    const d = { tipo: 'copia-completa-gerencial', versao: 2, exportadoEm: new Date().toISOString() };
+    for (const k of CHAVES_COPIA) { const v = await A.ler(k); if (v != null) d[k] = v; }
+    if (!d.base) d.base = estado.base;
+    baixarJSON(d, `copia-completa-gerencial-${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.json`);
+    const partes = [`${fmtN.format((d.base.registros || []).length)} comissionados`];
+    if (d.diario) { const n = Object.keys(d.diario).length; partes.push(`${n} ${n === 1 ? 'dia' : 'dias'} do comparativo`); }
+    if (d.recuperadas) { const n = Object.keys(d.recuperadas).length; partes.push(`${n} ${n === 1 ? 'cota marcada' : 'cotas marcadas'} como recuperada${n === 1 ? '' : 's'}`); }
+    if (d.campanhas) partes.push(`campanhas de ${M.MESES[(d.campanhas.mes || 1) - 1].toLowerCase()}/${d.campanhas.ano}`);
+    if (Array.isArray(d.demandas)) partes.push(`${d.demandas.length} ${d.demandas.length === 1 ? 'demanda' : 'demandas'}`);
+    msg($('#impMsg'), `Cópia completa exportada: ${partes.join(', ')}.`, 'ok');
+  }
   async function restaurar(arq) {
     try {
       const d = JSON.parse(await arq.text());
+      if (d.tipo === 'copia-completa-gerencial') {
+        if (!d.base || !Array.isArray(d.base.registros)) throw new Error();
+        if (!confirm(`Restaurar a cópia completa de ${new Date(d.exportadoEm).toLocaleString('pt-BR')}? Tudo o que está salvo neste navegador (base, regras, histórico, recuperadas, comparativo, campanhas e demandas) será substituído.`)) return;
+        for (const k of CHAVES_COPIA) if (d[k] != null) await A.gravar(k, k === 'regras' ? Object.assign(clone(M.REGRAS_PADRAO), d[k]) : d[k]);
+        alert(`Cópia completa restaurada: ${fmtN.format(d.base.registros.length)} comissionados. A página vai recarregar.`);
+        location.reload();
+        return;
+      }
       if (!d.base || !Array.isArray(d.base.registros)) throw new Error();
       estado.base = d.base; if (d.regras) estado.regras = Object.assign(clone(M.REGRAS_PADRAO), d.regras); if (Array.isArray(d.historico)) estado.historico = d.historico;
       await Promise.all([A.gravar('base', estado.base), A.gravar('regras', estado.regras), A.gravar('historico', estado.historico)]);
@@ -1719,7 +1741,7 @@
   $('#btnConfirmar').addEventListener('click', confirmarImportacao);
   $('#btnCancelar').addEventListener('click', () => { estado.pendente = null; $('#previa').hidden = true; $('#arquivo').value = ''; });
   $('#btnModelo').addEventListener('click', baixarModelo);
-  $('#btnBackup').addEventListener('click', () => baixarJSON({ versao: 1, base: estado.base, regras: estado.regras, historico: estado.historico }, `copia-simulador-qualy-${new Date().toLocaleDateString('pt-BR').replace(/\//g, '-')}.json`));
+  $('#btnBackup').addEventListener('click', () => exportarCopia());
   $('#restaurar').addEventListener('change', e => { const f = e.target.files[0]; if (f) restaurar(f); e.target.value = ''; });
   let confirmaApagar = false;
   $('#btnApagar').addEventListener('click', async () => {
