@@ -1044,11 +1044,18 @@
       h += `<div class="card"><h3>${M.MESES[mp - 1]} em andamento</h3>
         <p class="muted small">Produção acumulada no mês e retenção atual, pelo último extrato do BI. O mês entra na classificação quando fechar.</p>
         <div class="sim-res">
-          ${box('Produção no mês', brl(feito))}
+          <div class="aj-box${r.ajuste ? ' aj-on' : ''}"><span>Produção no mês</span><b>${brl(feito)}</b>
+            ${r.ajuste ? `<small class="aj-nota">ajuste manual de ${new Date(r.ajuste.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · extrato do BI: ${brl(r.ajuste.extrato)}</small>` : ''}
+            <button class="btn mini" type="button" data-ajuste="abrir">${r.ajuste ? 'Alterar ajuste' : 'Ajustar produção'}</button></div>
           ${box('Retenção atual', pct(r.ret[mp - 1]))}
           ${box('Qualy parcial', brl(qParc))}
           ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, pn.falta ? `faltam ${brl(pn.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pctMin(pn.s.retencaoNecessaria)} de retenção`) : box('Próximo nível', esc(pn.texto))}
-        </div></div>`;
+        </div>
+        <form class="aj-form" id="ajForm" hidden>
+          <label>Produção registrada em ${M.MESES[mp - 1].toLowerCase()} até agora (bruta)<input type="text" id="ajValor" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${fmtV.format(feito)}"></label>
+          <p class="muted small">Use quando houver vendas que ainda não apareceram no extrato do BI (ele chega em D+1). Todas as contas do site passam a usar esse valor. O ajuste é substituído sozinho quando você importar o extrato de um dia seguinte, ou um extrato que já tenha esse valor.</p>
+          <div class="acoes-imp"><button class="btn primario" type="submit">Salvar ajuste</button><button class="btn" type="button" data-ajuste="cancelar">Cancelar</button>${r.ajuste ? '<button class="btn" type="button" data-ajuste="limpar">Voltar ao valor do extrato</button>' : ''}</div>
+        </form></div>`;
     }
 
     // Evolução da classificação mês a mês
@@ -1336,12 +1343,18 @@
     }
     // Comissionados da base cobertos pelos extratos: mesmo GN do arquivo (e do filtro escolhido)
     const coberto = r => gnsArquivo.has(r.gn) && (!gnFiltro || r.gn === gnFiltro);
-    const antes = new Map(), mudancas = [];
+    const antes = new Map(), mudancas = [], ajustes = { limpos: 0, mantidos: 0 };
     for (const r of regs) if (coberto(r)) antes.set(r.id, { p: r.prod[mes - 1], t: r.ret[mes - 1] });
     if (pend.producao) {
       for (const r of regs) {
         if (!coberto(r)) continue;
         r.prod[mes - 1] = pend.producao.soma.get(r.id + '|' + ano + '|' + mes) || 0;
+        // Ajuste manual (extrato é D+1): vale até chegar um extrato de outro dia ou que já alcance o valor informado
+        if (r.ajuste) {
+          const ext = r.prod[mes - 1];
+          if (r.ajuste.mes !== mes || diaLocal(new Date(r.ajuste.em)) < diaLocal(new Date()) || ext >= r.ajuste.valor - 0.005) { delete r.ajuste; ajustes.limpos++; }
+          else { r.ajuste.extrato = ext; r.prod[mes - 1] = r.ajuste.valor; ajustes.mantidos++; }
+        }
         if (!Array.isArray(r.qtd)) r.qtd = Array(12).fill(null);
         r.qtd[mes - 1] = pend.producao.qtd.get(r.id + '|' + ano + '|' + mes) || 0;
         const uv = pend.producao.ultimaVenda.get(r.id);
@@ -1370,7 +1383,7 @@
       if (a.p !== p || (a.t !== t && !(a.t !== null && t !== null && Math.abs(a.t - t) < 1e-9))) mudancas.push({ id: r.id, nome: r.nome, pAntes: a.p, p, tAntes: a.t, t, novo: novos.includes(r.id) });
     }
     mudancas.sort((x, y) => ((y.p || 0) - (y.pAntes || 0)) - ((x.p || 0) - (x.pAntes || 0)));
-    return { regs, novos, mudancas, cobertos: antes.size };
+    return { regs, novos, mudancas, cobertos: antes.size, ajustes };
   }
 
   function mostrarPreviaBI(pend) {
@@ -1463,7 +1476,8 @@
     try { await gravarFotos(baseAntes, estado.base, agora); } catch (e) { /* o comparativo diário é opcional */ }
     estado.pendente = null; $('#previa').hidden = true; $('#arquivo').value = '';
     recalcular(); renderHistorico();
-    msg($('#impMsg'), `Mês de ${M.MESES[mes - 1].toLowerCase()} atualizado: ${fmtN.format(r.cobertos)} comissionados${r.novos.length ? `, ${r.novos.length} novo(s)` : ''}.`, 'ok');
+    const aj = r.ajustes || {};
+    msg($('#impMsg'), `Mês de ${M.MESES[mes - 1].toLowerCase()} atualizado: ${fmtN.format(r.cobertos)} comissionados${r.novos.length ? `, ${r.novos.length} novo(s)` : ''}.${aj.limpos ? ` ${aj.limpos} ${aj.limpos === 1 ? 'ajuste manual de produção foi substituído' : 'ajustes manuais de produção foram substituídos'} pelo extrato.` : ''}${aj.mantidos ? ` ${aj.mantidos} ${aj.mantidos === 1 ? 'ajuste manual de hoje continua valendo' : 'ajustes manuais de hoje continuam valendo'}, porque ${aj.mantidos === 1 ? 'é maior' : 'são maiores'} que o extrato.` : ''}`, 'ok');
     mostrarDiff(r, mes);
   }
 
@@ -1727,10 +1741,38 @@
       $('#simCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
+    const aj = e.target.closest('[data-ajuste]');
+    if (aj) {
+      const f = $('#ajForm'), rr = estado.base.registros.find(x => x.id === estado.fichaId);
+      if (aj.dataset.ajuste === 'abrir') { f.hidden = false; const i = $('#ajValor'); i.focus(); i.select(); }
+      else if (aj.dataset.ajuste === 'cancelar') f.hidden = true;
+      else if (aj.dataset.ajuste === 'limpar' && rr) salvarAjuste(rr, null);
+      return;
+    }
     const r = estado.base.registros.find(x => x.id === estado.fichaId); if (!r) return;
     if (e.target.id === 'btnSimular') mostrarSimulacao(r, lerSimulacao(r));
     if (e.target.id === 'btnSimLimpar') renderFicha(r, null);
   });
+  $('#fichaCorpo').addEventListener('submit', e => {
+    if (e.target.id !== 'ajForm') return;
+    e.preventDefault();
+    const r = estado.base.registros.find(x => x.id === estado.fichaId); if (!r) return;
+    const v = I.numero($('#ajValor').value);
+    if (v === null || v < 0) { $('#ajValor').setCustomValidity('Informe um valor em reais, por exemplo 250.000,00'); $('#ajValor').reportValidity(); $('#ajValor').setCustomValidity(''); return; }
+    salvarAjuste(r, v);
+  });
+  async function salvarAjuste(r, valor) {
+    const mp = parcial(); if (!mp) return;
+    if (valor === null) { if (r.ajuste) { r.prod[mp - 1] = r.ajuste.extrato; delete r.ajuste; } }
+    else {
+      const extrato = r.ajuste ? r.ajuste.extrato : (r.prod[mp - 1] || 0);
+      if (Math.abs(valor - extrato) < 0.005) { r.prod[mp - 1] = extrato; delete r.ajuste; }
+      else { r.ajuste = { mes: mp, valor, extrato, em: new Date().toISOString() }; r.prod[mp - 1] = valor; }
+    }
+    await A.gravar('base', estado.base);
+    recalcular();
+    abrirFicha(r.id);
+  }
   $('#fichaCorpo').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-sim-prod],[data-sim-ret]')) { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) mostrarSimulacao(r, lerSimulacao(r)); } });
 
   const zona = $('#soltar');
