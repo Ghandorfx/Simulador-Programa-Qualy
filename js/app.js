@@ -1011,6 +1011,61 @@
     $('#ficha').hidden = true; $('#fichaFundo').hidden = true; document.body.style.overflow = ''; estado.fichaId = null; estado.listaAberta = null; estado.modoRecuperacao = false; estado.simProd = null; $('#fichaVoltar').hidden = true; $('#fichaRecuperacao').hidden = true; $('#fichaImprimir').hidden = true;
   }
 
+  // Quanto falta no mês em andamento para uma categoria (ciclo ou ano), com a produção total e a retenção do mês informadas
+  function faltaCategoria(r, escopo, nome, total, t) {
+    const regras = estado.regras, u = ultimo();
+    const s = M.simular(r, regras, u, escopo, nome);
+    if (!s || s.encerrado) return null;
+    if (s.inalcancavel) return { imp: true, retMin: s.retencaoNecessaria };
+    const retMin = Math.max(0, M.retencaoMinima(r, u, escopo, regras.categorias[M.idxCategoria(regras, nome)].retencao));
+    // Produção calculada com a retenção do mês informada ou, se ela ainda não basta, com a retenção mínima necessária
+    const tEf = Math.max(t, retMin);
+    const prodNec = tEf > 0 ? Math.ceil(s.qualyMensalNecessaria / tEf - 1e-9) : Infinity;
+    const conv = escopo === 'anual' ? r.convA : (u < 6 ? r.conv1 : r.conv2);
+    const trava = nome === 'Top Team' && (conv === null || conv === undefined || conv < regras.conversaoMinimaTopTeam);
+    const falta = Math.max(0, prodNec - total), retOk = t >= retMin - 1e-9;
+    return { falta, prodNec, retMin, retOk, tEf, trava, ok: falta <= 0 && retOk && !trava };
+  }
+  function juntarFaltas(l) {
+    l = l.filter(Boolean);
+    if (!l.length) return null;
+    if (l.some(x => x.imp)) return { imp: true, retMin: Math.max(...l.map(x => x.retMin || 0)) };
+    const falta = Math.max(...l.map(x => x.falta)), retMin = Math.max(...l.map(x => x.retMin)), trava = l.some(x => x.trava), retOk = l.every(x => x.retOk);
+    return { falta, retMin, retOk, trava, tEf: Math.max(...l.map(x => x.tEf || 0)), ok: falta <= 0 && retOk && !trava };
+  }
+  function celulaFalta(f, t) {
+    if (!f) return '<span class="muted">—</span>';
+    if (f.imp) return `<span class="qf-nao">inalcançável</span><small>a retenção do mês precisaria de ${pctMin(f.retMin)}</small>`;
+    if (f.ok) return '<span class="qf-ok">✔ garantido</span>';
+    const p = f.falta > 0 ? `<b>faltam ${brl(f.falta)}</b>${!f.retOk && f.tEf ? ` <small>com a retenção em ${pctMin(f.tEf)}</small>` : ''}` : '<span class="qf-ok">✔ produção ok</span>';
+    const rt = f.retOk ? `<small class="qf-ok">✔ retenção ok${f.retMin > 1e-4 ? ` (precisa ${pctMin(f.retMin)})` : ''}</small>` : `<small class="qf-nao">retenção do mês precisa chegar a ${pctMin(f.retMin)} (hoje ${pct(t)})</small>`;
+    return `${p}${rt}${f.trava ? '<small class="qf-nao">conversão prestamista abaixo de 60%</small>' : ''}`;
+  }
+  function tabelaQuantoFalta(r, mp, total, t, simulado) {
+    const regras = estado.regras, cats = regras.categorias, u = ultimo(), ciclo = u < 6 ? 1 : 2;
+    const linhas = cats.slice(1).map(k => `<tr><th>${esc(k.nome)}</th><td>${celulaFalta(faltaCategoria(r, 'ciclo', k.nome, total, t), t)}</td><td>${celulaFalta(faltaCategoria(r, 'anual', k.nome, total, t), t)}</td></tr>`).join('');
+    let carro = '';
+    if (ciclo === 2) {
+      const c = estado.calc.get(r.id) || M.calcular(r, regras, u), n1 = c.c1 ? c.c1.classe : '';
+      const F = (e, nm) => faltaCategoria(r, e, nm, total, t);
+      const nao = txt => `<span class="muted">${txt}</span>`;
+      // Veículo Diamante com Diamante nos dois ciclos exige também R$ 13,2 mi de Qualy no ano
+      let somaQ = 0; for (let m = 1; m <= u; m++) somaQ += M.qualyMes(r, m - 1) || 0;
+      const qFalta = Math.max(0, regras.carroDiamanteProducaoAnual - somaQ), pAnual = t > 0 ? Math.ceil(qFalta / t - 1e-9) : Infinity;
+      const anualQ = { falta: Math.max(0, pAnual - total), retMin: 0, retOk: true, trava: false };
+      const reg = [
+        ['Veículo Top Team', n1 === 'Top Team' ? juntarFaltas([F('ciclo', 'Top Team'), Object.assign({}, F('ciclo', 'Top Team'), { trava: r.convA === null || r.convA === undefined || r.convA < regras.conversaoMinimaTopTeam })]) : null, n1 === 'Top Team' ? '2º ciclo Top Team e conversão anual de 60%' : 'não dá: o 1º ciclo não foi Top Team'],
+        ['Veículo Platinum', n1 === 'Platinum' ? F('ciclo', 'Platinum') : n1 === 'Diamante' ? juntarFaltas([F('ciclo', 'Platinum'), F('anual', 'Platinum')]) : null, n1 === 'Platinum' ? '2º ciclo Platinum' : n1 === 'Diamante' ? '2º ciclo e ano Platinum' : `não dá: o 1º ciclo foi ${esc(n1)}`],
+        ['Veículo Diamante', n1 === 'Platinum' ? F('ciclo', 'Diamante') : n1 === 'Diamante' ? juntarFaltas([F('ciclo', 'Diamante'), anualQ]) : null, n1 === 'Platinum' ? '2º ciclo Diamante' : n1 === 'Diamante' ? `2º ciclo Diamante e ${brl(regras.carroDiamanteProducaoAnual)} de Qualy no ano` : `não dá: o 1º ciclo foi ${esc(n1)}`]
+      ];
+      carro = `<table class="tabela mini qf"><thead><tr><th>Veículo</th><th>O que precisa</th><th>Quanto falta em ${M.MESES[mp - 1].toLowerCase()}</th></tr></thead><tbody>${reg.map(([n, f, req]) => `<tr><th>${n}</th><td class="small">${req}</td><td>${f ? celulaFalta(f, t) : nao('—')}</td></tr>`).join('')}</tbody></table>
+        <p class="muted small">Exclusividade Rodobens não entra na conta: verificar.</p>`;
+    }
+    return `<div class="qf-bloco"><h4>Quanto falta em ${M.MESES[mp - 1].toLowerCase()} para cada categoria</h4>
+      <p class="muted small">Considerando a produção do mês de <b>${brl(total)}</b>${simulado ? ' (extrato + simulação)' : ' (extrato)'} e a retenção do mês de <b>${pct(t)}</b>. Valores em produção bruta.</p>
+      <table class="tabela mini qf"><thead><tr><th>Categoria</th><th>${ciclo === 2 ? '2º' : '1º'} ciclo</th><th>Ano</th></tr></thead><tbody>${linhas}</tbody></table>${carro}</div>`;
+  }
+
   function cardClasse(rot, per, extra) {
     if (!per) return `<div class="classe-card" style="--cor:var(--line)"><div class="rot">${rot}</div><div class="val muted">—</div><p class="nota">Ainda não iniciado.</p></div>`;
     const cats = estado.regras.categorias;
@@ -1089,6 +1144,7 @@
           </tbody></table>
           ${(() => { const per = mp <= 6 ? sim.depois.c1 : sim.depois.c2; if (!per) return ''; const cats = estado.regras.categorias, rp = per.rankProducao, rr = per.rankRetencao; if (rp === rr) return ''; const segura = rp < rr ? 'produção' : 'retenção', prox = cats[Math.min(rp, rr) + 1]; return `<p class="sim-segura">A categoria fica no menor dos dois níveis: <b>quem está segurando é a ${segura}</b>${prox ? ` (para ${esc(prox.nome)}, ${segura === 'retenção' ? `a retenção média do ciclo precisa chegar a ${pct(prox.retencao)}` : `a Qualy média do ciclo precisa chegar a ${brl(prox.producao)}`})` : ''}.${per.travaTopTeam ? ' Top Team travado pela conversão prestamista.' : ''}</p>`; })()}
           <p class="muted small">Considera ${M.MESES[mp - 1].toLowerCase()} fechado com esses valores. Veículo: a exclusividade Rodobens não entra na conta e precisa ser verificada.</p></div>` : ''}
+        ${tabelaQuantoFalta(r, mp, sim ? sim.valor : feito, sim ? sim.ret : (r.ret[mp - 1] || 0), !!sim)}
         <form class="aj-form" id="ajForm" hidden>
           <label>Produção a somar ao extrato (bruta, vendas que ainda não apareceram)<input type="text" id="ajValor" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${sim ? fmtV.format(sim.adicional) : ''}"></label>
           <p class="muted small" style="margin:0">O extrato de ${M.MESES[mp - 1].toLowerCase()} tem ${brl(feito)}. O valor digitado é somado a ele.</p>

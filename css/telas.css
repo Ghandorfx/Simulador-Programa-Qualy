@@ -473,3 +473,8 @@ body.tela-clara #campMsg.ok { color: #1f7a52 }
 .sim-comp tbody th { width: 22%; color: #4c5a52 }
 .sim-comp td.mudou { font-weight: 700; color: #14201a }
 .sim-segura { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: #fff; border-left: 4px solid #e8762b; font-size: 14px }
+/* Quanto falta no mês para cada categoria e veículo */
+.qf-bloco { margin-top: 14px } .qf-bloco h4 { margin: 0 0 2px; font-size: 15px; color: var(--green) }
+.qf { margin-top: 8px; background: #fff } .qf th, .qf td { text-align: left; vertical-align: top; font-size: 13.5px; padding: 7px 10px }
+.qf tbody th { width: 18%; white-space: nowrap } .qf td small { display: block; margin-top: 2px; font-size: 12px }
+.qf b { color: #14201a } .qf-ok { color: #1f7a52; font-weight: 600 } .qf-nao { color: #b3261e; font-weight: 600 }
