@@ -472,3 +472,4 @@ body.tela-clara #campMsg.ok { color: #1f7a52 }
 .sim-comp thead th { background: #fdeedd !important; color: #7a3d12 !important; font-size: 12.5px }
 .sim-comp tbody th { width: 22%; color: #4c5a52 }
 .sim-comp td.mudou { font-weight: 700; color: #14201a }
+.sim-segura { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: #fff; border-left: 4px solid #e8762b; font-size: 14px }

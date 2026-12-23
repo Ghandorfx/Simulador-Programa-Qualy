@@ -1050,13 +1050,15 @@
       const simP = estado.simProd && estado.simProd.id === r.id ? estado.simProd : null;
       let sim = null;
       if (simP) {
-        const rs = clone(r); rs.prod[mp - 1] = simP.valor; if (simP.ret !== null && simP.ret !== undefined) rs.ret[mp - 1] = simP.ret;
+        const rs = clone(r); rs.prod[mp - 1] = (r.prod[mp - 1] || 0) + simP.adicional; if (simP.ret !== null && simP.ret !== undefined) rs.ret[mp - 1] = simP.ret;
         const base0 = M.calcular(r, estado.regras, mp), cs = M.calcular(rs, estado.regras, mp);
-        sim = { valor: simP.valor, ret: rs.ret[mp - 1], retSim: simP.ret !== null && simP.ret !== undefined, qParc: M.qualyMes(rs, mp - 1), falta: pn.s ? Math.max(0, pn.s.producaoBrutaNecessaria - simP.valor) : null, antes: base0, depois: cs };
+        sim = { valor: rs.prod[mp - 1], adicional: simP.adicional, ret: rs.ret[mp - 1], retSim: simP.ret !== null && simP.ret !== undefined, qParc: M.qualyMes(rs, mp - 1), falta: pn.s ? Math.max(0, pn.s.producaoBrutaNecessaria - rs.prod[mp - 1]) : null, antes: base0, depois: cs };
       }
-      const linhaSim = (rot, a, b) => `<tr><th>${rot}</th><td>${a}</td><td class="${a !== b ? 'mudou' : ''}">${b}${a !== b ? ' <span class="tag int">muda</span>' : ''}</td></tr>`;
+      const semNum = x => String(x).replace(/<small[^]*?<\/small>/g, '').trim();
+      const linhaSim = (rot, a, b) => { const m = semNum(a) !== semNum(b); return `<tr><th>${rot}</th><td>${a}</td><td class="${m ? 'mudou' : ''}">${b}${m ? ' <span class="tag int">muda</span>' : ''}</td></tr>`; };
       const fCiclo = x => esc((mp <= 6 ? x.c1 : x.c2) ? (mp <= 6 ? x.c1 : x.c2).classe : '—');
       const fViagem = x => !x.viagem || x.viagem.total === undefined ? '—' : `${x.viagem.total} pontos · ${esc(x.viagem.destino)}${x.viagem.destino !== 'Sem viagem' && !x.viagem.criterioVenda ? ' (falta critério de venda)' : ''}${x.viagem.diaExtra ? ' · +1 dia' : ''}`;
+      const fNivel = (x, k) => { const per = mp <= 6 ? x.c1 : x.c2; if (!per || per[k] === undefined) return '—'; const v = k === 'rankProducao' ? `Qualy média ${brl(per.mediaQualy ?? per.media ?? 0)}` : `retenção média ${pct(per.mediaRetencao ?? per.retencaoMedia ?? 0)}`; return `${esc(estado.regras.categorias[per[k]].nome)} <small class="muted">(${v})</small>`; };
       const fCarro = x => !x.carro ? '—' : x.carro.elegivel ? `Veículo ${esc(x.carro.elegivel)}` : 'Não elegível';
       const fReg = x => x.regularidade ? `${x.regularidade.atingidos} de 6 meses · fator ${pct(x.regularidade.fator)}` : '—';
       const box = (t, v, sub) => `<div><span>${t}</span><b>${v}</b>${sub ? `<small class="muted" style="display:block">${sub}</small>` : ''}</div>`;
@@ -1072,20 +1074,24 @@
         ${sim ? `<div class="sim-mes">
           <div class="sim-mes-cab"><b>Simulação</b><span>não é salva e não altera a base · o extrato continua valendo</span><button class="btn mini" type="button" data-ajuste="limpar">Limpar simulação</button></div>
           <div class="sim-res">
-            ${box('Produção simulada', brl(sim.valor), `${sim.valor >= feito ? '+' : '−'}${brl(Math.abs(sim.valor - feito))} sobre o extrato`)}
+            ${box('Produção simulada no mês', brl(sim.valor), `extrato ${brl(feito)} + ${brl(sim.adicional)} a somar`)}
             ${box('Qualy parcial simulado', brl(sim.qParc), sim.retSim ? `com retenção simulada de ${pct(sim.ret)}` : `com a retenção atual de ${pct(r.ret[mp - 1])}`)}
-            ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, sim.falta ? `faltam ${brl(sim.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pctMin(pn.s.retencaoNecessaria)} de retenção`) : ''}
+            ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, sim.falta ? `faltam ${brl(sim.falta)}` : sim.ret < pn.s.retencaoNecessaria - 1e-9 ? 'produção feita, falta retenção' : 'meta do mês feita', sim.falta || sim.ret >= pn.s.retencaoNecessaria - 1e-9 ? `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pctMin(pn.s.retencaoNecessaria)} de retenção` : `a retenção de ${M.MESES[mp - 1].toLowerCase()} precisa chegar a ${pctMin(pn.s.retencaoNecessaria)} (simulada: ${pct(sim.ret)})`) : ''}
           </div>
           <table class="tabela mini sim-comp"><thead><tr><th>Se ${M.MESES[mp - 1].toLowerCase()} fechasse…</th><th>pelo extrato (${brl(feito)} · ${pct(r.ret[mp - 1])})</th><th>com a simulação (${brl(sim.valor)} · ${pct(sim.ret)})</th></tr></thead><tbody>
             ${linhaSim(`${mp <= 6 ? '1º' : '2º'} ciclo`, fCiclo(sim.antes), fCiclo(sim.depois))}
+            ${linhaSim('· nível por produção', fNivel(sim.antes, 'rankProducao'), fNivel(sim.depois, 'rankProducao'))}
+            ${linhaSim('· nível por retenção', fNivel(sim.antes, 'rankRetencao'), fNivel(sim.depois, 'rankRetencao'))}
             ${linhaSim('Ano', esc(sim.antes.anual ? sim.antes.anual.classe : '—'), esc(sim.depois.anual ? sim.depois.anual.classe : '—'))}
             ${mp > 6 ? linhaSim('Viagem', fViagem(sim.antes), fViagem(sim.depois)) : ''}
             ${mp > 6 ? linhaSim('Veículo', fCarro(sim.antes), fCarro(sim.depois)) : ''}
             ${linhaSim('Regularidade', fReg(sim.antes), fReg(sim.depois))}
           </tbody></table>
+          ${(() => { const per = mp <= 6 ? sim.depois.c1 : sim.depois.c2; if (!per) return ''; const cats = estado.regras.categorias, rp = per.rankProducao, rr = per.rankRetencao; if (rp === rr) return ''; const segura = rp < rr ? 'produção' : 'retenção', prox = cats[Math.min(rp, rr) + 1]; return `<p class="sim-segura">A categoria fica no menor dos dois níveis: <b>quem está segurando é a ${segura}</b>${prox ? ` (para ${esc(prox.nome)}, ${segura === 'retenção' ? `a retenção média do ciclo precisa chegar a ${pct(prox.retencao)}` : `a Qualy média do ciclo precisa chegar a ${brl(prox.producao)}`})` : ''}.${per.travaTopTeam ? ' Top Team travado pela conversão prestamista.' : ''}</p>`; })()}
           <p class="muted small">Considera ${M.MESES[mp - 1].toLowerCase()} fechado com esses valores. Veículo: a exclusividade Rodobens não entra na conta e precisa ser verificada.</p></div>` : ''}
         <form class="aj-form" id="ajForm" hidden>
-          <label>Produção de ${M.MESES[mp - 1].toLowerCase()} para simular (bruta, total do mês)<input type="text" id="ajValor" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${fmtV.format(sim ? sim.valor : feito)}"></label>
+          <label>Produção a somar ao extrato (bruta, vendas que ainda não apareceram)<input type="text" id="ajValor" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${sim ? fmtV.format(sim.adicional) : ''}"></label>
+          <p class="muted small" style="margin:0">O extrato de ${M.MESES[mp - 1].toLowerCase()} tem ${brl(feito)}. O valor digitado é somado a ele.</p>
           <label>Retenção do mês para simular (opcional)<input type="text" id="ajRet" inputmode="decimal" autocomplete="off" placeholder="${pct(r.ret[mp - 1])} (atual)" value="${sim && sim.retSim ? pct(sim.ret) : ''}"></label>
           <p class="muted small">Só para simulação: use para incluir vendas que ainda não estão no extrato do BI (D+1). O resultado aparece apenas aqui na ficha, não é salvo e não muda a base, o Gerencial nem a mensagem. Some ao fechar a ficha.</p>
           <div class="acoes-imp"><button class="btn primario" type="submit">Simular</button><button class="btn" type="button" data-ajuste="cancelar">Cancelar</button></div>
@@ -1793,7 +1799,7 @@
     salvarAjuste(r, v, t);
   });
   function salvarAjuste(r, valor, ret) {
-    estado.simProd = valor === null ? null : { id: r.id, valor, ret: ret ?? null };
+    estado.simProd = valor === null ? null : { id: r.id, adicional: valor, ret: ret ?? null };
     abrirFicha(r.id);
     if (valor !== null) { const el = document.querySelector('.sim-mes'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   }
