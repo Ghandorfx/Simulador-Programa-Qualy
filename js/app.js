@@ -42,7 +42,13 @@
     const [base, regras, hist, prefs, recs] = await Promise.all([A.ler('base'), A.ler('regras'), A.ler('historico'), A.ler('prefs'), A.ler('recuperadas')]);
     if (Array.isArray(recs)) estado.recuperadas = new Set(recs);
     if (prefs && typeof prefs === 'object') estado.prefs = Object.assign({ gn: '' }, prefs);
-    if (base && Array.isArray(base.registros)) estado.base = base;
+    if (base && Array.isArray(base.registros)) {
+      // Ajustes manuais antigos voltam ao valor do extrato: a produção da base vem só dos extratos
+      let desfeitos = 0;
+      for (const r of base.registros) if (r.ajuste) { if (r.ajuste.mes) r.prod[r.ajuste.mes - 1] = r.ajuste.extrato; delete r.ajuste; desfeitos++; }
+      if (desfeitos) A.gravar('base', base);
+      estado.base = base;
+    }
     if (regras && Array.isArray(regras.categorias)) estado.regras = Object.assign(clone(M.REGRAS_PADRAO), regras);
     if (Array.isArray(hist)) estado.historico = hist;
     recalcular();
@@ -1002,7 +1008,7 @@
   }
 
   function fecharFicha() {
-    $('#ficha').hidden = true; $('#fichaFundo').hidden = true; document.body.style.overflow = ''; estado.fichaId = null; estado.listaAberta = null; estado.modoRecuperacao = false; $('#fichaVoltar').hidden = true; $('#fichaRecuperacao').hidden = true; $('#fichaImprimir').hidden = true;
+    $('#ficha').hidden = true; $('#fichaFundo').hidden = true; document.body.style.overflow = ''; estado.fichaId = null; estado.listaAberta = null; estado.modoRecuperacao = false; estado.simProd = null; $('#fichaVoltar').hidden = true; $('#fichaRecuperacao').hidden = true; $('#fichaImprimir').hidden = true;
   }
 
   function cardClasse(rot, per, extra) {
@@ -1040,21 +1046,49 @@
     // Mês em andamento (extratos diários do BI)
     if (mp) {
       const pn = proximoNivel(r, c), qParc = M.qualyMes(r, mp - 1);
+      // Simulação da produção do mês (só nesta ficha, não é salva e não altera a base)
+      const simP = estado.simProd && estado.simProd.id === r.id ? estado.simProd : null;
+      let sim = null;
+      if (simP) {
+        const rs = clone(r); rs.prod[mp - 1] = simP.valor; if (simP.ret !== null && simP.ret !== undefined) rs.ret[mp - 1] = simP.ret;
+        const base0 = M.calcular(r, estado.regras, mp), cs = M.calcular(rs, estado.regras, mp);
+        sim = { valor: simP.valor, ret: rs.ret[mp - 1], retSim: simP.ret !== null && simP.ret !== undefined, qParc: M.qualyMes(rs, mp - 1), falta: pn.s ? Math.max(0, pn.s.producaoBrutaNecessaria - simP.valor) : null, antes: base0, depois: cs };
+      }
+      const linhaSim = (rot, a, b) => `<tr><th>${rot}</th><td>${a}</td><td class="${a !== b ? 'mudou' : ''}">${b}${a !== b ? ' <span class="tag int">muda</span>' : ''}</td></tr>`;
+      const fCiclo = x => esc((mp <= 6 ? x.c1 : x.c2) ? (mp <= 6 ? x.c1 : x.c2).classe : '—');
+      const fViagem = x => !x.viagem || x.viagem.total === undefined ? '—' : `${x.viagem.total} pontos · ${esc(x.viagem.destino)}${x.viagem.destino !== 'Sem viagem' && !x.viagem.criterioVenda ? ' (falta critério de venda)' : ''}${x.viagem.diaExtra ? ' · +1 dia' : ''}`;
+      const fCarro = x => !x.carro ? '—' : x.carro.elegivel ? `Veículo ${esc(x.carro.elegivel)}` : 'Não elegível';
+      const fReg = x => x.regularidade ? `${x.regularidade.atingidos} de 6 meses · fator ${pct(x.regularidade.fator)}` : '—';
       const box = (t, v, sub) => `<div><span>${t}</span><b>${v}</b>${sub ? `<small class="muted" style="display:block">${sub}</small>` : ''}</div>`;
       h += `<div class="card"><h3>${M.MESES[mp - 1]} em andamento</h3>
         <p class="muted small">Produção acumulada no mês e retenção atual, pelo último extrato do BI. O mês entra na classificação quando fechar.</p>
         <div class="sim-res">
-          <div class="aj-box${r.ajuste ? ' aj-on' : ''}"><span>Produção no mês</span><b>${brl(feito)}</b>
-            ${r.ajuste ? `<small class="aj-nota">ajuste manual de ${new Date(r.ajuste.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · extrato do BI: ${brl(r.ajuste.extrato)}</small>` : ''}
-            <button class="btn mini" type="button" data-ajuste="abrir">${r.ajuste ? 'Alterar ajuste' : 'Ajustar produção'}</button></div>
+          <div class="aj-box"><span>Produção no mês (extrato)</span><b>${brl(feito)}</b>
+            <button class="btn mini" type="button" data-ajuste="abrir">${sim ? 'Alterar simulação' : 'Simular produção'}</button></div>
           ${box('Retenção atual', pct(r.ret[mp - 1]))}
           ${box('Qualy parcial', brl(qParc))}
           ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, pn.falta ? `faltam ${brl(pn.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pctMin(pn.s.retencaoNecessaria)} de retenção`) : box('Próximo nível', esc(pn.texto))}
         </div>
+        ${sim ? `<div class="sim-mes">
+          <div class="sim-mes-cab"><b>Simulação</b><span>não é salva e não altera a base · o extrato continua valendo</span><button class="btn mini" type="button" data-ajuste="limpar">Limpar simulação</button></div>
+          <div class="sim-res">
+            ${box('Produção simulada', brl(sim.valor), `${sim.valor >= feito ? '+' : '−'}${brl(Math.abs(sim.valor - feito))} sobre o extrato`)}
+            ${box('Qualy parcial simulado', brl(sim.qParc), sim.retSim ? `com retenção simulada de ${pct(sim.ret)}` : `com a retenção atual de ${pct(r.ret[mp - 1])}`)}
+            ${pn.s ? box(`Para fechar o ciclo como ${esc(pn.alvo)}`, sim.falta ? `faltam ${brl(sim.falta)}` : 'meta do mês feita', `meta de ${brl(pn.s.producaoBrutaNecessaria)} brutos com ${pctMin(pn.s.retencaoNecessaria)} de retenção`) : ''}
+          </div>
+          <table class="tabela mini sim-comp"><thead><tr><th>Se ${M.MESES[mp - 1].toLowerCase()} fechasse…</th><th>pelo extrato (${brl(feito)} · ${pct(r.ret[mp - 1])})</th><th>com a simulação (${brl(sim.valor)} · ${pct(sim.ret)})</th></tr></thead><tbody>
+            ${linhaSim(`${mp <= 6 ? '1º' : '2º'} ciclo`, fCiclo(sim.antes), fCiclo(sim.depois))}
+            ${linhaSim('Ano', esc(sim.antes.anual ? sim.antes.anual.classe : '—'), esc(sim.depois.anual ? sim.depois.anual.classe : '—'))}
+            ${mp > 6 ? linhaSim('Viagem', fViagem(sim.antes), fViagem(sim.depois)) : ''}
+            ${mp > 6 ? linhaSim('Veículo', fCarro(sim.antes), fCarro(sim.depois)) : ''}
+            ${linhaSim('Regularidade', fReg(sim.antes), fReg(sim.depois))}
+          </tbody></table>
+          <p class="muted small">Considera ${M.MESES[mp - 1].toLowerCase()} fechado com esses valores. Veículo: a exclusividade Rodobens não entra na conta e precisa ser verificada.</p></div>` : ''}
         <form class="aj-form" id="ajForm" hidden>
-          <label>Produção registrada em ${M.MESES[mp - 1].toLowerCase()} até agora (bruta)<input type="text" id="ajValor" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${fmtV.format(feito)}"></label>
-          <p class="muted small">Use quando houver vendas que ainda não apareceram no extrato do BI (ele chega em D+1). Todas as contas do site passam a usar esse valor. O ajuste é substituído sozinho quando você importar o extrato de um dia seguinte, ou um extrato que já tenha esse valor.</p>
-          <div class="acoes-imp"><button class="btn primario" type="submit">Salvar ajuste</button><button class="btn" type="button" data-ajuste="cancelar">Cancelar</button>${r.ajuste ? '<button class="btn" type="button" data-ajuste="limpar">Voltar ao valor do extrato</button>' : ''}</div>
+          <label>Produção de ${M.MESES[mp - 1].toLowerCase()} para simular (bruta, total do mês)<input type="text" id="ajValor" inputmode="decimal" autocomplete="off" placeholder="R$ 0,00" value="${fmtV.format(sim ? sim.valor : feito)}"></label>
+          <label>Retenção do mês para simular (opcional)<input type="text" id="ajRet" inputmode="decimal" autocomplete="off" placeholder="${pct(r.ret[mp - 1])} (atual)" value="${sim && sim.retSim ? pct(sim.ret) : ''}"></label>
+          <p class="muted small">Só para simulação: use para incluir vendas que ainda não estão no extrato do BI (D+1). O resultado aparece apenas aqui na ficha, não é salvo e não muda a base, o Gerencial nem a mensagem. Some ao fechar a ficha.</p>
+          <div class="acoes-imp"><button class="btn primario" type="submit">Simular</button><button class="btn" type="button" data-ajuste="cancelar">Cancelar</button></div>
         </form></div>`;
     }
 
@@ -1343,18 +1377,13 @@
     }
     // Comissionados da base cobertos pelos extratos: mesmo GN do arquivo (e do filtro escolhido)
     const coberto = r => gnsArquivo.has(r.gn) && (!gnFiltro || r.gn === gnFiltro);
-    const antes = new Map(), mudancas = [], ajustes = { limpos: 0, mantidos: 0 };
+    const antes = new Map(), mudancas = [];
     for (const r of regs) if (coberto(r)) antes.set(r.id, { p: r.prod[mes - 1], t: r.ret[mes - 1] });
     if (pend.producao) {
       for (const r of regs) {
         if (!coberto(r)) continue;
         r.prod[mes - 1] = pend.producao.soma.get(r.id + '|' + ano + '|' + mes) || 0;
-        // Ajuste manual (extrato é D+1): vale até chegar um extrato de outro dia ou que já alcance o valor informado
-        if (r.ajuste) {
-          const ext = r.prod[mes - 1];
-          if (r.ajuste.mes !== mes || diaLocal(new Date(r.ajuste.em)) < diaLocal(new Date()) || ext >= r.ajuste.valor - 0.005) { delete r.ajuste; ajustes.limpos++; }
-          else { r.ajuste.extrato = ext; r.prod[mes - 1] = r.ajuste.valor; ajustes.mantidos++; }
-        }
+        delete r.ajuste; // o extrato é sempre a fonte da produção
         if (!Array.isArray(r.qtd)) r.qtd = Array(12).fill(null);
         r.qtd[mes - 1] = pend.producao.qtd.get(r.id + '|' + ano + '|' + mes) || 0;
         const uv = pend.producao.ultimaVenda.get(r.id);
@@ -1383,7 +1412,7 @@
       if (a.p !== p || (a.t !== t && !(a.t !== null && t !== null && Math.abs(a.t - t) < 1e-9))) mudancas.push({ id: r.id, nome: r.nome, pAntes: a.p, p, tAntes: a.t, t, novo: novos.includes(r.id) });
     }
     mudancas.sort((x, y) => ((y.p || 0) - (y.pAntes || 0)) - ((x.p || 0) - (x.pAntes || 0)));
-    return { regs, novos, mudancas, cobertos: antes.size, ajustes };
+    return { regs, novos, mudancas, cobertos: antes.size };
   }
 
   function mostrarPreviaBI(pend) {
@@ -1476,8 +1505,7 @@
     try { await gravarFotos(baseAntes, estado.base, agora); } catch (e) { /* o comparativo diário é opcional */ }
     estado.pendente = null; $('#previa').hidden = true; $('#arquivo').value = '';
     recalcular(); renderHistorico();
-    const aj = r.ajustes || {};
-    msg($('#impMsg'), `Mês de ${M.MESES[mes - 1].toLowerCase()} atualizado: ${fmtN.format(r.cobertos)} comissionados${r.novos.length ? `, ${r.novos.length} novo(s)` : ''}.${aj.limpos ? ` ${aj.limpos} ${aj.limpos === 1 ? 'ajuste manual de produção foi substituído' : 'ajustes manuais de produção foram substituídos'} pelo extrato.` : ''}${aj.mantidos ? ` ${aj.mantidos} ${aj.mantidos === 1 ? 'ajuste manual de hoje continua valendo' : 'ajustes manuais de hoje continuam valendo'}, porque ${aj.mantidos === 1 ? 'é maior' : 'são maiores'} que o extrato.` : ''}`, 'ok');
+    msg($('#impMsg'), `Mês de ${M.MESES[mes - 1].toLowerCase()} atualizado: ${fmtN.format(r.cobertos)} comissionados${r.novos.length ? `, ${r.novos.length} novo(s)` : ''}.`, 'ok');
     mostrarDiff(r, mes);
   }
 
@@ -1759,19 +1787,15 @@
     const r = estado.base.registros.find(x => x.id === estado.fichaId); if (!r) return;
     const v = I.numero($('#ajValor').value);
     if (v === null || v < 0) { $('#ajValor').setCustomValidity('Informe um valor em reais, por exemplo 250.000,00'); $('#ajValor').reportValidity(); $('#ajValor').setCustomValidity(''); return; }
-    salvarAjuste(r, v);
+    let t = $('#ajRet').value.trim() ? I.numero($('#ajRet').value) : null;
+    if (t !== null && t > 1.5) t = t / 100;
+    if (t !== null && (t < 0 || t > 1)) { $('#ajRet').setCustomValidity('Informe a retenção em %, por exemplo 85,13%'); $('#ajRet').reportValidity(); $('#ajRet').setCustomValidity(''); return; }
+    salvarAjuste(r, v, t);
   });
-  async function salvarAjuste(r, valor) {
-    const mp = parcial(); if (!mp) return;
-    if (valor === null) { if (r.ajuste) { r.prod[mp - 1] = r.ajuste.extrato; delete r.ajuste; } }
-    else {
-      const extrato = r.ajuste ? r.ajuste.extrato : (r.prod[mp - 1] || 0);
-      if (Math.abs(valor - extrato) < 0.005) { r.prod[mp - 1] = extrato; delete r.ajuste; }
-      else { r.ajuste = { mes: mp, valor, extrato, em: new Date().toISOString() }; r.prod[mp - 1] = valor; }
-    }
-    await A.gravar('base', estado.base);
-    recalcular();
+  function salvarAjuste(r, valor, ret) {
+    estado.simProd = valor === null ? null : { id: r.id, valor, ret: ret ?? null };
     abrirFicha(r.id);
+    if (valor !== null) { const el = document.querySelector('.sim-mes'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   }
   $('#fichaCorpo').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-sim-prod],[data-sim-ret]')) { const r = estado.base.registros.find(x => x.id === estado.fichaId); if (r) mostrarSimulacao(r, lerSimulacao(r)); } });
 
