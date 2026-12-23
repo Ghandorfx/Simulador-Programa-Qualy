@@ -173,12 +173,15 @@
       const n1 = cats[i1].nome, n2 = c2.classe;
       const somaAnual = periodo(r, 1, 12, ultimo).somaQualy;
       const conv = num(r.convA);
-      const tt = n1 === 'Top Team' && n2 === 'Top Team' && conv !== null && conv >= regras.conversaoMinimaTopTeam;
-      // 8.2 b: Diamante no 1º ciclo + Platinum no 2º, sendo Platinum no ano -> veículo Platinum
-      const pl = (n1 === 'Platinum' && n2 === 'Platinum') || (n1 === 'Diamante' && n2 === 'Platinum' && idxCategoria(regras, anual.classe) >= idxCategoria(regras, 'Platinum'));
-      // 8.2 c: Platinum no 1º ciclo + Diamante no 2º -> veículo Diamante
-      const desceuPD = n1 === 'Platinum' && n2 === 'Diamante';
-      const di = (n1 === 'Diamante' && n2 === 'Diamante' && somaAnual >= regras.carroDiamanteProducaoAnual) || desceuPD;
+      const iD = idxCategoria(regras, 'Diamante'), iP = idxCategoria(regras, 'Platinum'), iT = idxCategoria(regras, 'Top Team');
+      const a = i1, b = c2.indice, an = idxCategoria(regras, anual.classe);
+      // Categoria exigida é mínima: fechar acima dela também vale
+      const tt = a >= iT && b >= iT && conv !== null && conv >= regras.conversaoMinimaTopTeam;
+      // 8.2 b: Platinum (ou acima) nos dois ciclos, ou Diamante no 1º + Platinum no 2º sendo Platinum no ano
+      const pl = (a >= iP && b >= iP) || (a === iD && b >= iP && an >= iP);
+      // 8.2 c: Platinum (ou acima) no 1º + Diamante no 2º, ou Diamante (ou acima) nos dois ciclos com a produção Qualy anual mínima
+      const desceuPD = a >= iP && b === iD;
+      const di = (a >= iD && b >= iD && somaAnual >= regras.carroDiamanteProducaoAnual) || desceuPD;
       carro = {
         elegivel: tt ? 'Top Team' : pl ? 'Platinum' : di ? 'Diamante' : null,
         diamante: { ok: di, ciclos: n1 === 'Diamante' && n2 === 'Diamante', platinumDiamante: desceuPD, somaAnual, minimo: regras.carroDiamanteProducaoAnual },

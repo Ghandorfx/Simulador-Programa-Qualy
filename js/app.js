@@ -1053,10 +1053,12 @@
       let somaQ = 0; for (let m = 1; m <= u; m++) somaQ += M.qualyMes(r, m - 1) || 0;
       const qFalta = Math.max(0, regras.carroDiamanteProducaoAnual - somaQ), pAnual = t > 0 ? Math.ceil(qFalta / t - 1e-9) : Infinity;
       const anualQ = { falta: Math.max(0, pAnual - total), retMin: 0, retOk: true, trava: false };
+      const ic = nm => M.idxCategoria(regras, nm), a1 = ic(n1), iD = ic('Diamante'), iP = ic('Platinum'), iT = ic('Top Team');
+      const convOk = !(r.convA === null || r.convA === undefined || r.convA < regras.conversaoMinimaTopTeam);
       const reg = [
-        ['Veículo Top Team', n1 === 'Top Team' ? juntarFaltas([F('ciclo', 'Top Team'), Object.assign({}, F('ciclo', 'Top Team'), { trava: r.convA === null || r.convA === undefined || r.convA < regras.conversaoMinimaTopTeam })]) : null, n1 === 'Top Team' ? '2º ciclo Top Team e conversão anual de 60%' : 'não dá: o 1º ciclo não foi Top Team'],
-        ['Veículo Platinum', n1 === 'Platinum' ? F('ciclo', 'Platinum') : n1 === 'Diamante' ? juntarFaltas([F('ciclo', 'Platinum'), F('anual', 'Platinum')]) : null, n1 === 'Platinum' ? '2º ciclo Platinum' : n1 === 'Diamante' ? '2º ciclo e ano Platinum' : `não dá: o 1º ciclo foi ${esc(n1)}`],
-        ['Veículo Diamante', n1 === 'Platinum' ? F('ciclo', 'Diamante') : n1 === 'Diamante' ? juntarFaltas([F('ciclo', 'Diamante'), anualQ]) : null, n1 === 'Platinum' ? '2º ciclo Diamante' : n1 === 'Diamante' ? `2º ciclo Diamante e ${brl(regras.carroDiamanteProducaoAnual)} de Qualy no ano` : `não dá: o 1º ciclo foi ${esc(n1)}`]
+        ['Veículo Top Team', a1 >= iT ? (() => { const f = F('ciclo', 'Top Team'); return f && !f.imp ? Object.assign({}, f, { trava: f.trava || !convOk, ok: f.ok && convOk }) : f; })() : null, a1 >= iT ? '2º ciclo Top Team e conversão anual de 60%' : `não dá: o 1º ciclo foi ${esc(n1)} (precisa Top Team)`],
+        ['Veículo Platinum', a1 >= iP ? F('ciclo', 'Platinum') : a1 === iD ? juntarFaltas([F('ciclo', 'Platinum'), F('anual', 'Platinum')]) : null, a1 >= iP ? '2º ciclo Platinum ou acima' : a1 === iD ? '2º ciclo e ano Platinum ou acima' : `não dá: o 1º ciclo foi ${esc(n1)} (precisa Diamante ou acima)`],
+        ['Veículo Diamante', a1 >= iP ? F('ciclo', 'Diamante') : a1 === iD ? juntarFaltas([F('ciclo', 'Diamante'), anualQ]) : null, a1 >= iP ? '2º ciclo Diamante ou acima' : a1 === iD ? `2º ciclo Diamante ou acima e ${brl(regras.carroDiamanteProducaoAnual)} de Qualy no ano` : `não dá: o 1º ciclo foi ${esc(n1)} (precisa Diamante ou acima)`]
       ];
       carro = `<table class="tabela mini qf"><thead><tr><th>Veículo</th><th>O que precisa</th><th>Quanto falta em ${M.MESES[mp - 1].toLowerCase()}</th></tr></thead><tbody>${reg.map(([n, f, req]) => `<tr><th>${n}</th><td class="small">${req}</td><td>${f ? celulaFalta(f, t) : nao('—')}</td></tr>`).join('')}</tbody></table>
         <p class="muted small">Exclusividade Rodobens não entra na conta: verificar.</p>`;
